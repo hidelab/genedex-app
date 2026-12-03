@@ -74,21 +74,8 @@ textarea{resize:vertical}
   .gdx-doc-tab{width:auto!important;margin-left:0!important;margin-bottom:-1px;border-left:none!important;border-bottom:3px solid transparent!important}
   .gdx-doc-tab[aria-current=true]{border-bottom-color:#0b8177!important}
 }
-/* Gene Search results: Table and Tree on one page, with tabs on the left that stay in view */
-.gdx-search-tabs{display:grid;grid-template-columns:66px minmax(0,1fr);align-items:start}
-/* like the Documentation's side tabs, but larger and darker so they stand out: 16 px labels and a 4 px teal bar
-   beside the one in view. The column stays 66 px wide: at 1440 px the results table needs the rest of the width */
-.gdx-search-tablist{position:sticky;top:12px;margin:14px 0 0 4px}
-.gdx-search-tab{padding:8px 8px!important;font-size:16px!important;color:#3d4652!important;border-left-width:4px!important}
-.gdx-search-tab[aria-current=true]{color:#0b8177!important;font-weight:700!important}
-.gdx-search-tab:hover{color:#1b2129!important}
-.gdx-search-tab:focus-visible{outline:2px solid #0b8177;outline-offset:-2px}
-@media (max-width:720px){
-  .gdx-search-tabs{grid-template-columns:1fr}
-  .gdx-search-tablist{position:static;flex-direction:row!important;flex-wrap:wrap;border-left:none!important;border-bottom:1px solid #e6e9ed;margin:8px 10px 0}
-  .gdx-search-tab{width:auto!important;margin-left:0!important;margin-bottom:-1px;border-left:none!important;border-bottom:3px solid transparent!important}
-  .gdx-search-tab[aria-current=true]{border-bottom-color:#0b8177!important}
-}
+/* the tab bar at the top of each analysis page (Gene Search, GenePrint, Similarity) */
+.gdx-analysis-tab:not([aria-current=page]):hover{color:#1b2129!important}
 @media (prefers-reduced-motion: reduce){
   *,*::before,*::after{animation-duration:0.01ms !important;animation-iteration-count:1 !important;transition-duration:0.01ms !important;scroll-behavior:auto !important}
 }
