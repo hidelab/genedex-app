@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@300;400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <!-- change the ?v= date whenever css/genedex.css changes, so browsers fetch the new file instead of a cached copy -->
-<link rel="stylesheet" href="css/genedex.css?v=2026-11-25e">
+<link rel="stylesheet" href="css/genedex.css?v=2026-12-03b">
 <script>
   // Static JSON today. Later: window.GENEDEX_CONFIG = { mode: "api", apiBase: "https://…" };
   window.GENEDEX_CONFIG = window.GENEDEX_CONFIG || { mode: "static" };
@@ -475,7 +475,7 @@ class Component extends DCLogic {
         steps: [
           ["Enter the genes of interest in ", q("Query genes"), " (here, ", ...geneList(ex.microglia), ") and select ", q("Run"), "."],
           ["The table lists every curated list that contains at least one of your genes: ", n(facts.mgAll), " lists for these genes. Each row is one list, with its facets, ", q("Direction"), " (the direction the study reported), ", q("Overlap"), " (how many of your genes it contains) and ", q("List size"), ". Select a column heading to sort by it, for example ", q("Overlap"), " to put the lists holding most of your genes first."],
-          ["Below the table, ", q("Tree"), " shows where your genes fall in the facet hierarchy (the tabs on the left jump to it). Each facet class (Functional, Cellular, Tissue type, Genetic) branches into more specific terms, coloured by how many of your genes they hold."],
+          ["Select ", q("Gene Search"), " at the top of the page and choose ", q("Tree"), " to see where your genes fall in the facet hierarchy. Each facet class (Functional, Cellular, Tissue type, Genetic) branches into more specific terms, coloured by how many of your genes they hold."],
           ["To add enrichment, read ", q("P-value"), " and ", q("FDR p-value"), " in the table: they say whether a list matches more of your genes than expected by chance. Type 0.05 in ", q("FDR p-value ≤"), " to keep only the enriched lists with FDR p-value ≤ 0.05: ", n(facts.mgSig), " lists for these genes."],
           ["In ", q("Tree"), ", select ", q("Enrichment"), " to colour each term by its FDR p-value instead, darker for a lower FDR p-value; ", q("Collapse to hits"), " then keeps only the enriched branches."]],
         result: "Enrichment is measured against the genes in Genedex, not the whole genome." },
@@ -545,7 +545,7 @@ class Component extends DCLogic {
           alt: "GenePrint for 18 Alzheimer’s disease genes: one column per gene, one row per facet, dots sized by the number of studies and coloured by the reported direction." }),
         h(DL, { items: [
           ["Facet class", "Chooses which facet bands are shown as rows: all three, functional, cellular, or tissue."],
-          ["Order", "Facet breadth puts the most pleiotropic genes first; Cluster groups genes with similar profiles and tags each cluster with a colour; As queried keeps your input order."],
+          ["Order", "Facet breadth puts the most pleiotropic genes first; Cluster groups genes with similar profiles and tags each cluster with a colour (genes with no dot on the map are not clustered and go at the right end, tagged grey); As queried keeps your input order."],
           ["Select facets", "Pick facets to show only those rows. With nothing picked, every row of the chosen facet class is shown. Like Facet class and Order, it does not change the counts."],
           ["Dots", "Each dot's size shows how many studies (or lists) report the gene under that facet, and its colour the direction they reported: blue for down, white for mixed, red for up, grey when no direction was given. A Down to Up colour key sits above the map."],
           ["Filter gene lists", "Direction, Tissue type, Contrast, Cell type and Functional facet keep only the curated gene lists that match, so every dot is counted from that subset. Cell type and Functional facet also show only the facets you picked as rows of their class, unless you picked rows under Select facets. Clear all filters removes the filters."],
@@ -562,7 +562,8 @@ class Component extends DCLogic {
         h(DL, { items: [
           ["Compare by gene list", "Compares individual sets: the current Gene Search query, lists you paste in, curated reference lists, and optionally Gene Search hits passing a chosen adjusted p-value (FDR p-value) threshold, up to a maximum number of hits. Reference lists can be found by GL ID, name, author or facet, and all lists under a facet can be added at once."],
           ["Compare by AD facet", "All curated lists sharing a facet are first pooled (union of their genes) into one facet-level set; the chosen metric is then computed between these pooled sets. Facets can be limited to one class (functional, cellular, tissue), picked by hand, or taken from the facets of significant search hits."],
-          ["Heatmap", "Each cell is the chosen metric (Jaccard index or overlap coefficient) for one pair. Clustered order uses average-linkage hierarchical clustering on 1 \u2212 that value so similar sets sit together; As queried keeps the order sets were added. Colours always run from 0 to 1, so different matrices can be compared."],
+          ["Metric", "Jaccard index = shared genes \u00f7 all distinct genes in either set. It is 1 only for identical sets, so it penalises differences in set size. Overlap coefficient = shared genes \u00f7 genes in the smaller set. It is 1 whenever the smaller set lies wholly inside the larger one, so it shows nesting, such as a short list contained in a long one."],
+          ["Heatmap", "Each cell is the chosen metric (Jaccard index or overlap coefficient) for one pair. Clustered puts the sets that share the most genes next to each other: the order comes from average-linkage hierarchical clustering. As queried keeps the order in which the sets were added. Colours always run from 0 to 1, so different matrices can be compared."],
           ["Cell details", "Hover a cell for the number of shared genes and of genes in either set (Jaccard index) or in the smaller set (overlap coefficient). Click it to see both metrics, list the shared genes, copy them, or send them to Gene Search."],
           ["Export", "Download CSV saves the full square matrix, both triangles and the diagonal (rows and columns in the current order, values to four decimals). PNG saves the figure as shown: the lower triangle with the diagonal."],
         ] })),
@@ -786,7 +787,7 @@ class Component extends DCLogic {
     const tools = [
       { link: "Go to Gene Search", go: () => goWb("search"), question: "In which Alzheimer’s disease signatures do my genes occur?" },
       { link: "Go to GenePrint", go: () => goWb("fingerprint"), question: "In which processes, cell types and tissue types are my genes reported, and in which direction of expression?" },
-      { link: "Go to Similarity", go: () => goWb("similarity"), question: "To what extent do the signatures overlap?" },
+      { link: "Go to Similarity", go: () => goWb("similarity"), question: "To what extent do AD signatures overlap?" },
     ];
     const linkBtn = (label, onClick, extra) => h("button", { type: "button", className: "gdx-link", onClick,
       style: Object.assign({ border: "none", background: "none", padding: 0, font: "inherit", color: C.ffDark, cursor: "pointer" }, extra || {}) }, label);
@@ -925,9 +926,10 @@ class Component extends DCLogic {
     const h = React.createElement, C = this.C;
     const ff = type === "ff", tf = type === "tf";
     return h(onClick ? "button" : "span", { type: onClick ? "button" : undefined, onClick, title: (ff ? "Functional" : tf ? "Tissue" : "Cellular") + " facet" + (count != null ? " \u00b7 " + count + " lists" : ""),
-      style: { display: "inline-flex", alignItems: "center", gap: 5, background: ff ? C.ffBg : tf ? C.tfBg : C.cfBg,
-        color: ff ? C.ffDark : tf ? C.tfDark : C.cfDark, border: "1px solid " + (ff ? C.ffLine : tf ? C.tfLine : C.cfLine),
-        borderRadius: 6, padding: "2px 7px", fontSize: 12, fontWeight: 500, whiteSpace: "nowrap", cursor: onClick ? "pointer" : "default", lineHeight: 1.5, fontFamily: "inherit" } },
+      // no box: the class shows in the marker (dot, diamond or square) and the text colour
+      style: { display: "inline-flex", alignItems: "center", gap: 5, background: "none",
+        color: ff ? C.ffDark : tf ? C.tfDark : C.cfDark, border: "none",
+        borderRadius: 0, padding: "1px 6px 1px 0", fontSize: 12, fontWeight: 600, whiteSpace: "nowrap", cursor: onClick ? "pointer" : "default", lineHeight: 1.5, fontFamily: "inherit" } },
       h("span", { style: { width: 5, height: 5, borderRadius: ff ? "50%" : tf ? 2 : 1, background: ff ? C.ff : tf ? C.tf : C.cf, transform: ff || tf ? "none" : "rotate(45deg)", flex: "0 0 auto" } }),
       name);
   };
@@ -1458,6 +1460,58 @@ class Component extends DCLogic {
     return h("p", { id: "gdx-analysis-intro", style: { flex: "0 0 auto", margin: 0, padding: "10px 20px", borderBottom: "1px solid " + C.line, background: C.panel, fontSize: 13, lineHeight: 1.5, color: C.sub } },
       lead ? h("b", { style: { color: C.ink, fontWeight: 600 } }, lead) : null, a.text.slice(lead.length));
   };
+  // a tab bar at the top of an analysis page, one tab per analysis; the open one is teal and underlined.
+  // Hovering a tab (or tabbing to it) shows what the analysis does: the text of the band at the top of its page.
+  // Gene Search opens a small menu that chooses how its results are shown: Table or Tree.
+  AnalysisTabs = ({ view, setView, searchView, setSearchView }) => {
+    const h = React.createElement, C = this.C;
+    const [open, setOpen] = React.useState(false);
+    const [tip, setTip] = React.useState(null);   // the tab whose description is shown
+    const boxRef = React.useRef(null), tipTimer = React.useRef(null);
+    React.useEffect(() => {
+      if (!open) return;
+      const onDown = (e) => { if (boxRef.current && !boxRef.current.contains(e.target)) setOpen(false); };
+      const onKey = (e) => { if (e.key === "Escape") setOpen(false); };
+      document.addEventListener("mousedown", onDown);
+      document.addEventListener("keydown", onKey);
+      return () => { document.removeEventListener("mousedown", onDown); document.removeEventListener("keydown", onKey); };
+    }, [open]);
+    React.useEffect(() => () => clearTimeout(tipTimer.current), []);
+    // a short wait before showing, so moving the mouse across the bar does not flash every description
+    const showTip = (v) => { clearTimeout(tipTimer.current); tipTimer.current = setTimeout(() => setTip(v), 250); };
+    const hideTip = () => { clearTimeout(tipTimer.current); setTip(null); };
+    const tabStyle = (on) => ({ display: "flex", alignItems: "center", gap: 6, border: "none", borderBottom: "3px solid " + (on ? C.ff : "transparent"), borderRadius: 0,
+      background: "none", padding: "11px 2px 8px", margin: 0, fontFamily: "inherit", fontSize: 14, fontWeight: on ? 600 : 500, color: on ? C.ffDark : C.sub, cursor: "pointer", whiteSpace: "nowrap" });
+    const caret = h("span", { "aria-hidden": "true", style: { display: "inline-block", width: 0, height: 0, borderTop: "4px solid", borderRight: "4px solid transparent", borderLeft: "4px solid transparent" } });
+    const tipBox = (v) => h("span", { role: "tooltip", id: "gdx-analysis-tip-" + v,
+      style: { display: tip === v && !(v === "search" && open) ? "block" : "none", position: "absolute", top: "calc(100% + 6px)", left: 0, zIndex: 70, width: 340,
+        padding: "8px 11px", borderRadius: 6, background: C.act, color: "#fff", boxShadow: "0 4px 14px rgba(0,0,0,.2)", pointerEvents: "none",
+        fontSize: 12, fontWeight: 400, lineHeight: 1.5, whiteSpace: "normal", textAlign: "left" } }, this.analysisInfo[v].text);
+    return h("nav", { id: "gdx-analysis-tabs", "aria-label": "Analyses", style: { flex: "0 0 auto", display: "flex", gap: 28, padding: "0 20px", borderBottom: "1px solid " + C.line, background: C.bg } },
+      ["search", "fingerprint", "similarity"].map(v => {
+        const on = view === v, name = this.analysisInfo[v].name, menu = v === "search";
+        const hover = { onMouseEnter: () => showTip(v), onMouseLeave: hideTip };
+        const tabBtn = h("button", { type: "button", className: "gdx-analysis-tab", "aria-current": on ? "page" : undefined, "aria-describedby": "gdx-analysis-tip-" + v,
+          onFocus: (e) => { if (e.currentTarget.matches(":focus-visible")) setTip(v); }, onBlur: hideTip,   // keyboard focus only, not a mouse click
+         
+          ...(menu ? { "aria-haspopup": "menu", "aria-expanded": open ? "true" : "false", onClick: () => { hideTip(); setOpen(o => !o); } }
+                   : { onClick: () => { hideTip(); setOpen(false); setView(v); } }),
+          style: tabStyle(on) }, name, menu ? caret : null);
+        return h("div", { key: v, ref: menu ? boxRef : undefined, style: { position: "relative", display: "flex" }, ...hover },
+          tabBtn,
+          tipBox(v),
+          menu && open && h("div", { role: "menu", "aria-label": "Show the Gene Search results as", className: "gdx-nav-menu",
+            style: { position: "absolute", top: "100%", left: 0, zIndex: 60, minWidth: 140, padding: "6px 0", background: C.bg, border: "1px solid " + C.line, borderRadius: 4, boxShadow: "0 6px 12px rgba(20,30,50,.12)" } },
+            [["table", "Table"], ["tree", "Tree"]].map(([k, label]) => {
+              const cur = on && searchView === k;
+              return h("button", { key: k, type: "button", role: "menuitemradio", "aria-checked": cur ? "true" : "false", "data-gdx-search-view": k,
+                onClick: () => { setSearchView(k); setView("search"); setOpen(false); },
+                style: { display: "block", width: "100%", textAlign: "left", border: "none", borderRadius: 0, background: "transparent", boxShadow: "none", padding: "5px 20px", margin: 0,
+                  fontFamily: "inherit", fontSize: 14, lineHeight: 1.43, color: C.ink, whiteSpace: "nowrap", cursor: "pointer" } },
+                h("span", { style: { fontWeight: cur ? 600 : 500, color: cur ? C.ffDark : C.ink } }, label));
+            })));
+      }));
+  };
 
   // =====================================================================
   //  WORKBENCH (Search + Fingerprint)
@@ -1466,7 +1520,7 @@ class Component extends DCLogic {
     const h = React.createElement, C = this.C, G = window.Genedex;
         const { useState, useRef, useEffect } = React;
     const [expanded, setExpanded] = useState(null);
-    const searchJump = useRef(null); // set by the side tabs of the Gene Search results: jump to a section by key
+    const [searchView, setSearchView] = useState("table"); // Gene Search results shown: "table" or "tree" (menu of the Gene Search tab)
     const [exportOpen, setExportOpen] = useState(false);
     const [fdrDraft, setFdrDraft] = useState(null);
     const [cellDrawer, setCellDrawer] = useState(null);
@@ -1604,7 +1658,7 @@ class Component extends DCLogic {
           exportOpen && h("div", { role: "menu", onKeyDown: e => { if (e.key === "Escape") setExportOpen(false); },
             style: { position: "absolute", right: 0, top: "calc(100% + 4px)", zIndex: 41, minWidth: 200, background: C.bg, border: "1px solid " + C.line, borderRadius: 8, boxShadow: "0 4px 14px rgba(20,30,50,.14)", padding: 4 } },
             item("CSV", "Results table, all " + filtered.length + " lists", exportSearchCsv, false),
-            item("PNG: Tree", "Tree plot as shown, 600 DPI", () => exportPng("tree", 600), false)));
+            item("PNG: Tree", searchView === "tree" ? "Tree plot as shown, 600 DPI" : "Choose Tree under Gene Search first", () => exportPng("tree", 600), searchView !== "tree")));
       };
 
       // the two result sections (Table, Tree): a heading on each, and the query genes for the Tree
@@ -1659,12 +1713,9 @@ class Component extends DCLogic {
           !res ? h("div", { style: { flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 14, color: C.mut, fontSize: 14, padding: 40, textAlign: "center" } },
             h("div", { style: { maxWidth: 420, lineHeight: 1.6 } }, "Paste HGNC symbols in the rail and run the search to test your gene set against every curated list."),
             h("button", { onClick: () => p.loadExample("search"), style: { border: "1px solid " + C.ffLine, background: C.ffBg, color: C.ffDark, borderRadius: 8, padding: "9px 16px", fontSize: 14, fontWeight: 600, cursor: "pointer" } }, "Try an example \u2192")) :
-          // results: Table and Tree one under the other, with tabs on the left that jump between them
-          h("div", { style: { flex: 1, minHeight: 0, overflow: "auto", background: C.bg } },
-            h(this.ScrollTabs, { label: "Gene Search results", idPrefix: "gdx-search-", jumpRef: searchJump, space: 0, pad: 0, margin: 0,
-              cls: { root: "gdx-search-tabs", nav: "gdx-search-tablist", tab: "gdx-search-tab" },
-              items: [
-                { key: "table", label: "Table", node: h(React.Fragment, null,
+          // results: the Table or the Tree, as chosen in the menu of the Gene Search tab
+          h("div", { style: { flex: 1, minHeight: 0, overflow: "auto", background: C.bg, padding: "0 12px" } },
+            searchView === "table" ? h("section", { id: "gdx-search-table", "aria-label": "Table" },
             sectionTitle("Table", 8),
             h("table", { style: { width: "100%", borderCollapse: "collapse", fontSize: 14 } },
               h("thead", null, h("tr", null, th("Genelist ID", "gl", 96), th("List", "name"), th("Facets", "facets"), th("Direction", null, 112, "Whether the study reported the genes in this list as up-regulated (Up) or down-regulated (Down) in its comparison. A dash means the study gave no direction."), th("Overlap", "overlap", 100, "How many of your query genes are in this curated list. Open the row with View to see which ones."), th("List size", null, 108, "How many genes the curated list contains. The p-value weighs the overlap against this size and the " + G.universe.length.toLocaleString() + " genes in Genedex, so the same overlap is more telling in a short list than in a long one."), th("P-value", "p", 100, "Chance of an overlap at least this large if your genes had been picked at random from the " + G.universe.length.toLocaleString() + " genes in Genedex (one-sided hypergeometric test). Each list is tested on its own, so use FDR p-value when comparing many lists."), th("FDR p-value", "fdr", 96, "The p-value corrected for testing many lists at once (Benjamini-Hochberg), across every list in the chosen Direction that shares at least one gene with your query. Among the lists at or below a given FDR p-value, about that fraction are expected to be false hits. Type a cutoff in the FDR p-value box above the table to hide rows with a higher FDR p-value.", true), th("", null, 76))),
@@ -1702,10 +1753,9 @@ class Component extends DCLogic {
                 ];
               }))),
             total > 250 && h("div", { style: { padding: 12, textAlign: "center", fontSize: 12, color: C.mut } }, "Showing the first 250 of " + total + " lists after sorting by " + ({ gl: "GL ID", name: "List", facets: "Facets", overlap: "Overlap", p: "P-value", fdr: "FDR p-value" }[sort] || sort) + " (" + (sortDir === "asc" ? "ascending" : "descending") + "). Remaining lists are omitted from the table; Export CSV includes all " + total + "."),
-            rows.length === 0 && h("div", { style: { padding: 60, textAlign: "center", color: C.mut, fontSize: 14 } }, "No lists pass the current FDR p-value cutoff. Try raising it.")) },
-                // the Tree, with the table of highlighted terms under it (clicking a term does not filter the table)
-                { key: "tree", label: "Tree", node: h(React.Fragment, null, sectionTitle("Tree", 20), h(this.FacetSunburst, { layout: "tree", genes: found })) },
-              ] }))));
+            rows.length === 0 && h("div", { style: { padding: 60, textAlign: "center", color: C.mut, fontSize: 14 } }, "No lists pass the current FDR p-value cutoff. Try raising it.")) :
+            // the Tree, with the table of highlighted terms under it (clicking a term does not filter the table)
+            h("section", { id: "gdx-search-tree", "aria-label": "Tree" }, sectionTitle("Tree", 20), h(this.FacetSunburst, { layout: "tree", genes: found })))));
     };
 
     // ================= FINGERPRINT =================
@@ -1794,7 +1844,7 @@ class Component extends DCLogic {
           choice("Order", "Gene order (left to right). Facet breadth puts the most pleiotropic genes first, Cluster groups genes with similar profiles, As queried keeps your input order.",
             { name: "gdx-fp-order", value: p.fpOpts.rowOrder || "breadth", onChange: v => p.setFpOpts(o => ({ ...o, rowOrder: v, cluster: v === "cluster" })), options: [{ v: "breadth", l: "Breadth" }, { v: "cluster", l: "Cluster" }, { v: "input", l: "As queried" }], accent: C.ff },
             { breadth: "Genes found under the most facets come first, on the left.",
-              cluster: "Genes with similar profiles sit next to each other, and the facets are reordered to match. A coloured bar under each gene name marks its cluster.",
+              cluster: "Genes with similar profiles sit next to each other, and the facets are reordered to match. A coloured bar under each gene name marks its cluster. Genes with no dot on the map are not clustered: they go at the right end with a grey bar.",
               input: "Genes stay in the order you typed them." }),
           h(this.MultiPick, { label: "Select facets", none: "All facets", accent: C.ff, searchPh: "Find a facet…",
             help: "Pick facets to show only those rows. With nothing picked, every row of the chosen facet class is shown. It does not change the counts.",
@@ -1855,7 +1905,9 @@ class Component extends DCLogic {
             h("div", { style: { flex: 1 } }),
             p.fpOpts.cluster && viewRes.clusterCount ? h("div", { title: "Genes are grouped into clusters by how similar their fingerprints are across the facets. Each colour marks one cluster. It has no biological meaning on its own.", style: { display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: C.sub, marginRight: 14, cursor: "help" } },
               h("span", null, "Clusters"),
-              h("div", { style: { display: "flex", gap: 3 } }, Array.from({ length: viewRes.clusterCount }).map((_, i) => h("span", { key: i, title: "Cluster " + (i + 1), style: { width: 11, height: 11, borderRadius: 3, background: this.CLUST[i % this.CLUST.length] } })))) : null,
+              h("div", { style: { display: "flex", gap: 3 } }, Array.from({ length: viewRes.clusterCount }).map((_, i) => h("span", { key: i, title: "Cluster " + (i + 1), style: { width: 11, height: 11, borderRadius: 3, background: this.CLUST[i % this.CLUST.length] } }))),
+              viewRes.nNoDots ? h("span", { title: viewRes.nNoDots + " gene(s) with no dot on the map: not clustered, placed at the right end", style: { display: "flex", alignItems: "center", gap: 5, marginLeft: 6 } },
+                h("span", { style: { width: 11, height: 11, borderRadius: 3, background: "#cbd2dc" } }), "No dots") : null) : null,
             // dots are always sized by how many studies (or lists) report the gene and coloured by direction
             h("div", { style: { display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: C.sub } },
               h("span", null, "Down"), h("span", { style: { width: 120, height: 9, borderRadius: 3, background: "linear-gradient(90deg, rgb(33,102,172), rgb(235,228,232), rgb(196,40,50))", boxShadow: "inset 0 0 0 1px rgba(20,30,50,.08)" } }), h("span", null, "Up"))),
@@ -2142,6 +2194,7 @@ class Component extends DCLogic {
     };
 
     return h("div", { style: { position: "absolute", inset: 0, display: "flex", flexDirection: "column" } },
+      h(this.AnalysisTabs, { view: p.wbTab, setView: p.setWbTab, searchView, setSearchView }),
       h(this.AnalysisIntro, { view: p.wbTab }),
       h("div", { style: { flex: 1, minHeight: 0 } },
         p.wbTab === "search" && renderSearch(),
@@ -2551,11 +2604,16 @@ class Component extends DCLogic {
       });
     }
     let rowI = res.rows.map((_, i) => i);
-    let clusterIds = null, clusterCount = 0;
+    let clusterIds = null, clusterCount = 0, nNoDots = 0;
     if (cluster) {
       const rowVec = (ri) => { const r = res.rows[ri]; const v = []; ffI.forEach(c => v.push(r.ff[c])); cfI.forEach(c => v.push(r.cf[c])); tfI.forEach(c => v.push((r.tf || [])[c] || 0)); return v; };
       // proper agglomerative clustering (average linkage, dist = 1 - Pearson correlation)
       const vec = {}; rowI.forEach(ri => vec[ri] = rowVec(ri));
+      // a gene with no dot on the map has a flat profile: no correlation can be computed for it, so it is
+      // left out of the clustering and placed at the right end, in query order, with cluster id -1
+      const noDots = rowI.filter(ri => !vec[ri].some(v => v > 0)).sort((a, b) => (res.rows[a].inputRank ?? a) - (res.rows[b].inputRank ?? b));
+      rowI = rowI.filter(ri => vec[ri].some(v => v > 0));
+      nNoDots = noDots.length;
       const pearson = (a, b) => {
         const n = a.length; if (!n) return 0;
         let ma = 0, mb = 0; for (let i = 0; i < n; i++) { ma += a[i]; mb += b[i]; } ma /= n; mb /= n;
@@ -2576,7 +2634,9 @@ class Component extends DCLogic {
         clusterIds = [];
         for (let i = 0; i < n; i++) { let id = 0; for (const b of bounds) { if (i >= b) id++; } clusterIds.push(id); }
         clusterCount = bounds.length + 1;
-      } else { clusterIds = rowI.map(() => 0); clusterCount = 1; }
+      } else { clusterIds = rowI.map(() => 0); clusterCount = n ? 1 : 0; }
+      rowI = rowI.concat(noDots);
+      clusterIds = clusterIds.concat(noDots.map(() => -1));
     } else if (rowOrder === "input") {
       // rows arrive breadth-sorted from compute; restore the query order
       rowI = rowI.slice().sort((a, b) => (res.rows[a].inputRank ?? a) - (res.rows[b].inputRank ?? b));
@@ -2591,7 +2651,7 @@ class Component extends DCLogic {
       tf: tfI.map(c => (r.tf || [])[c] || 0), tfUp: tfI.map(c => (r.tfUp || [])[c] || 0), tfDn: tfI.map(c => (r.tfDn || [])[c] || 0),
       tfQ: tfI.map(c => (r.tfQ ? r.tfQ[c] : 1)), tfStat: tfI.map(c => (r.tfStat ? r.tfStat[c] : null)),
       tfLists: tfI.map(c => (r.tfLists ? r.tfLists[c] : 0)) }; });
-    return { rows, ffCols: ffI.map(c => res.ffCols[c]), cfCols: cfI.map(c => res.cfCols[c]), tfCols: tfI.map(c => tfAll[c]), dir: res.dir, clusterCount,
+    return { rows, ffCols: ffI.map(c => res.ffCols[c]), cfCols: cfI.map(c => res.cfCols[c]), tfCols: tfI.map(c => tfAll[c]), dir: res.dir, clusterCount, nNoDots,
       unit: res.unit, nUnits: res.nUnits, nLists: res.nLists, nTests: res.nTests, nSig: res.nSig, nFragile: res.nFragile, minP: res.minP,
       sigAlpha: res.sigAlpha, provenance: res.provenance };
   };
@@ -2805,7 +2865,7 @@ class Component extends DCLogic {
       ctx.textBaseline = "alphabetic";
       for (let j = 0; j < nG; j++) {
         const x = gutterL + j * cw + cw / 2;
-        if (clustered) { ctx.fillStyle = CLUST[genes[j].clusterId % CLUST.length]; ctx.fillRect(x - cw / 2 + 2, gutterT - 30, cw - 4, 4); }
+        if (clustered) { ctx.fillStyle = genes[j].clusterId < 0 ? "#cbd2dc" : CLUST[genes[j].clusterId % CLUST.length]; ctx.fillRect(x - cw / 2 + 2, gutterT - 30, cw - 4, 4); }
         ctx.save(); ctx.translate(x - 2, gutterT - 36); ctx.rotate(-ANG);
         ctx.font = (hov && hov.j === j ? "600 " : "500 ") + "13px 'IBM Plex Mono'"; ctx.fillStyle = hov && hov.j === j ? C.ink : C.sub; ctx.textAlign = "left";
         ctx.fillText(genes[j].gene, 0, 0); ctx.restore();
