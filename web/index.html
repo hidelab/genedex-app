@@ -536,7 +536,8 @@ class Component extends DCLogic {
         h(DL, { items: [
           ["Direction", "Restrict the collection to up-, down-, or all-direction lists before testing."],
           ["FDR p-value box", "Type a cutoff between 0 and 1 to hide rows with a higher FDR p-value. At 1 nothing is hidden."],
-          ["Opening a row", "Select a row (or View) to see which of your genes are in that list, with the list's full title, tissue, study type and model, the curation note, and links to the paper (DOI and PubMed). Export → CSV saves every list's overlap genes."]
+          ["Opening a row", "Select a row (or View) to see which of your genes are in that list, with the list's full title, tissue, study type and model, the curation note, and links to the paper (DOI and PubMed). Export → CSV saves every list's overlap genes."],
+          ["Network", "Select Gene Search at the top of the page and choose Network to group the result lists into modules. Each circle is a list at or below the FDR p-value cutoff with at least the chosen number of matching genes (5 by default); larger circles have more matching genes. Two lists are linked when their overlap coefficient (shared matched genes ÷ matched genes of the smaller list) is at or above the chosen value (0.7 by default), so linked lists were found by nearly the same genes. Modules come from Leiden clustering of these links run 100 times. Lists in the same cluster in at least 90% of the runs form a module. Lists with no link are left out. Modules are numbered by size (M1 = largest) and each has its own colour (after M20 the colours repeat, so go by the M label). Each module gets a description in the form direction + condition + cell types + region, for example “Downregulated genes in AD in excitatory and inhibitory neurons”. Direction: Up or Down when at least two thirds of its lists agree. Condition:for example “with increasing amyloid load”, when at least half of its lists (and at least two) have that facet. Cell types: the broad cell types of at least a quarter of its lists. Region: named only when one or two regions hold at least two thirds of its lists and are at least twice as common there as in the whole network. In modules of four or more lists, a disease or cell type needs at least two lists. Hover a circle for the list and its matching genes, or a line for the two lists it links, their overlap coefficient and the genes they share. Drag a circle to move it. Click a module to see its lists and its most recurring genes, then click a list (or a circle) to see all its matching genes, or open Genes to see each gene's main module."]
         ] })),
 
       h(S, { key: "fp", title: "GenePrint", accent: C.ff },
@@ -582,7 +583,7 @@ class Component extends DCLogic {
   };
 
   // =====================================================================
-  //  ABOUT: only how to cite Genedex
+  //  ABOUT: how to cite Genedex
   // =====================================================================
   AboutModule = (p) => {
     const h = React.createElement, C = this.C;
@@ -635,6 +636,7 @@ class Component extends DCLogic {
           key: f.file,
           href: base + f.file,
           download: f.file,
+          onClick: (e) => { e.preventDefault(); this.saveFile(base + f.file, f.file); },
           className: "gdx-mod-card",
           style: {
             display: "flex", alignItems: "center", gap: 16, textDecoration: "none",
@@ -1295,9 +1297,7 @@ class Component extends DCLogic {
       const node = svgRef.current; if (!node) return;
       const src = new XMLSerializer().serializeToString(node);
       const blob = new Blob([src.indexOf("xmlns=") < 0 ? src.replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg"') : src], { type: "image/svg+xml" });
-      const url = URL.createObjectURL(blob);
-      const el = document.createElement("a"); el.href = url; el.download = isTree ? "genedex-facet-tree.svg" : "genedex-facet-sunburst.svg"; document.body.appendChild(el); el.click(); el.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      this.saveFile(blob, isTree ? "genedex-facet-tree.svg" : "genedex-facet-sunburst.svg");
     };
 
     // table of highlighted terms, as SynGO lists its significant terms: every highlighted term, sorted by FDR p-value,
@@ -1310,9 +1310,7 @@ class Component extends DCLogic {
       const num = (v) => v == null ? "" : String(Number(v.toPrecision(4)));
       let csv = ["term", "parent_terms", "class", "query_genes_in_term", "genes_in_term", "p", "fdr", "query_genes"].join(",") + "\n";
       hl.forEach(o => { csv += [o.nd.name, pathOf(o.nd).join(" > "), clsOf[o.nd.cls].label, o.hit.length, o.K, num(o.p), num(o.fdr), o.hit.join(";")].map(q).join(",") + "\n"; });
-      const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-      const el = document.createElement("a"); el.href = url; el.download = "genedex-" + (isTree ? "tree" : "sunburst") + "-terms.csv"; document.body.appendChild(el); el.click(); el.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      this.saveFile(new Blob([csv], { type: "text/csv;charset=utf-8" }), "genedex-" + (isTree ? "tree" : "sunburst") + "-terms.csv");
     };
 
     return h("div", { style: { padding: "16px 20px 28px", display: "flex", flexDirection: "column", gap: 14 } },
@@ -1448,7 +1446,7 @@ class Component extends DCLogic {
   // what each analysis does: shown at the top of its page (AnalysisIntro) and as the opening paragraph
   // of its Documentation section, so the two always say the same
   analysisInfo = {
-    search: { name: "Gene Search", text: "Gene Search takes a gene or a list of genes and finds every curated Genedex list in which they appear and returns gene lists from the Genedex collection that match the query gene(s). An enrichment analysis with a hypergeometric test is performed to filter the results by FDR p-value, and the results can be viewed in a table or a tree view." },
+    search: { name: "Gene Search", text: "Gene Search takes a gene or a list of genes and finds every curated Genedex list in which they appear and returns gene lists from the Genedex collection that match the query gene(s). An enrichment analysis with a hypergeometric test is performed to filter the results by FDR p-value, and the results can be viewed in a table, a tree or a network view." },
     fingerprint: { name: "GenePrint", text: "GenePrint shows which AD processes, cell types, and brain regions each gene has been reported in, along with its direction of expression across the Genedex collection." },
     similarity: { name: "Similarity", text: "Similarity compares gene signatures, user gene sets or whole Alzheimer’s disease facets by the genes they share. It uses the Jaccard index or the overlap coefficient to show which published signatures converge on common genes." },
   };
@@ -1462,7 +1460,7 @@ class Component extends DCLogic {
   };
   // a tab bar at the top of an analysis page, one tab per analysis; the open one is teal and underlined.
   // Hovering a tab (or tabbing to it) shows what the analysis does: the text of the band at the top of its page.
-  // Gene Search opens a small menu that chooses how its results are shown: Table or Tree.
+  // Gene Search opens a small menu that chooses how its results are shown: Table, Tree or Network.
   AnalysisTabs = ({ view, setView, searchView, setSearchView }) => {
     const h = React.createElement, C = this.C;
     const [open, setOpen] = React.useState(false);
@@ -1502,7 +1500,7 @@ class Component extends DCLogic {
           tipBox(v),
           menu && open && h("div", { role: "menu", "aria-label": "Show the Gene Search results as", className: "gdx-nav-menu",
             style: { position: "absolute", top: "100%", left: 0, zIndex: 60, minWidth: 140, padding: "6px 0", background: C.bg, border: "1px solid " + C.line, borderRadius: 4, boxShadow: "0 6px 12px rgba(20,30,50,.12)" } },
-            [["table", "Table"], ["tree", "Tree"]].map(([k, label]) => {
+            [["table", "Table"], ["tree", "Tree"], ["network", "Network"]].map(([k, label]) => {
               const cur = on && searchView === k;
               return h("button", { key: k, type: "button", role: "menuitemradio", "aria-checked": cur ? "true" : "false", "data-gdx-search-view": k,
                 onClick: () => { setSearchView(k); setView("search"); setOpen(false); },
@@ -1514,13 +1512,721 @@ class Component extends DCLogic {
   };
 
   // =====================================================================
+  //  GENE SEARCH NETWORK: modules of result lists
+  // =====================================================================
+  // A port of build_module_network() in scripts/genedex_module_network.R:
+  //   nodes   = result lists at or below the FDR p-value cutoff with at least minGenes of the query genes
+  //   edge    = overlap coefficient of the matched query genes of two lists (shared genes / matched genes of
+  //             the smaller list), kept when at least minOverlap
+  //   modules = consensus Leiden on the overlap coefficients, run 100 times as HumanBase functional module discovery
+  //             runs Louvain (seeds 1-100); two lists in the same cluster in at least 90% of the runs are joined, and each
+  //             joined group of 2+ lists is a module (consensusCluster() below). Lists with no edge, or with no such stable
+  //             partner, are left out; modules are numbered by size (M1 = largest; ties: the module with the lowest
+  //             GL ID first)
+  //   desc    = a one-line description of the module (moduleDescription() below)
+  // Module colours: twenty categorical colours in a fixed order, none grey (neighbouring colours checked for
+  // colour-blind separation; M9-M20 chosen to be as far as possible from every colour before them). Past M20 the
+  // colours start again (M21 = M1's colour), so every module also carries its M label on the graph and in the panel.
+  NET_COLOURS = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647",
+    "#853a5c", "#85b3f7", "#b740b1", "#99741b", "#115c91", "#be76ff", "#7fca23", "#831d9e", "#b5360e", "#a5a34c", "#49620e", "#ae5d78"];
+  netColour = (m) => this.NET_COLOURS[(m - 1) % this.NET_COLOURS.length];
+
+  // Broad cell type of a cellular facet, as named in the module descriptions (null = none of these)
+  netCellClass = (f) => {
+    const l = String(f).toLowerCase();
+    if (/interneuron|inhibitory|\bsst|pvalb|\bvip|lamp5|sncg|chandelier/.test(l)) return "inhibitory neurons";
+    if (/excitatory|pyramidal|granule/.test(l)) return "excitatory neurons";
+    if (/dopaminergic/.test(l)) return "dopaminergic neurons";
+    if (/microglia|\bdam\b/.test(l)) return "microglia";
+    if (/macrophage|immune|t cells|b cells|monocyte|\bnk\b|lymphocyte|neutrophil|leukocyte/.test(l)) return "immune cells";
+    if (/astrocyte/.test(l)) return "astrocytes";
+    if (/opc|oligodendrocyte progenitor|oligodendrocyte precursor/.test(l)) return "OPCs";
+    if (/oligodendrocyte/.test(l)) return "oligodendrocytes";
+    if (/endothelial|pericyte|perivascular|smc|smooth muscle|vascular|fibroblast/.test(l)) return "vascular cells";
+    if (/ependymal/.test(l)) return "ependymal cells";
+    if (/choroid plexus|cpec/.test(l)) return "choroid plexus cells";
+    if (/neuron|neural/.test(l)) return "neurons";
+    return null;
+  };
+
+  // A one-line description of a module, in the form of the hand-written module legend of the common-variant
+  // network (direction + condition + cell types + region), e.g. "Downregulated genes in AD in excitatory and
+  // inhibitory neurons". mem = the module's nodes; tisAll = tissue -> number of lists in the whole network; nAll = lists
+  // in the whole network. need = 2 lists (1 in modules of fewer than 4 lists).
+  //   direction  = Up or Down when at least two thirds of the lists with a direction agree, else "Up- and downregulated"
+  //   condition  = "with increasing amyloid load" (neuritic plaque, diffuse plaque or amyloid load facets) or "with
+  //                increasing tau load" (tau load) when the pathology is in at least half of the lists and at least 2;
+  //                else another functional facet in at least half of the lists and at least 2 ("in cognitive resilience",
+  //                "linked to selective vulnerability"); else the diseases (AD, PD, DLB) in at least a quarter and need
+  //   cell types = broad cell types (netCellClass) in at least a quarter of the lists and need, up to three
+  //   region     = one or two tissues (not Brain, Neocortex or Cerebral Cortex), each in at least a third of the lists
+  //                and at least 2, together in at least two thirds and at least twice their share in the whole network
+  moduleDescription = (mem, tisAll, nAll) => {
+    const n = mem.length, need = n >= 4 ? 2 : 1;
+    const tally = (get) => { const t = new Map(); mem.forEach(nd => new Set(get(nd)).forEach(v => { if (v != null) t.set(v, (t.get(v) || 0) + 1); })); return t; };
+    const ranked = (t) => [...t.entries()].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0])));
+    const join = (xs) => xs.length < 2 ? xs.join("") : xs.slice(0, -1).join(", ") + " and " + xs[xs.length - 1];
+    // direction
+    const d = tally(nd => [nd.row.dir]), up = d.get("Up") || 0, dn = d.get("Down") || 0;
+    const dirTxt = !(up + dn) ? "Genes" : up >= 2 / 3 * (up + dn) ? "Upregulated genes" : dn >= 2 / 3 * (up + dn) ? "Downregulated genes" : "Up- and downregulated genes";
+    // condition
+    const DIS = { "Alzheimer's disease": "AD", "Parkinson's disease": "PD", "Dementia with Lewy bodies": "DLB" };
+    const LOAD = { "Neuritic plaque load": "amyloid", "Diffuse plaque load": "amyloid", "Amyloid load": "amyloid", "Tau load": "tau" };
+    let cond = "";
+    const load = ranked(tally(nd => nd.ffAtoms.map(a => LOAD[a]))).filter(([, c]) => c >= n / 2 && c >= 2).map(([v]) => v);
+    if (load.length) cond = "with increasing " + join(load) + " load";
+    if (!cond) {
+      const other = ranked(tally(nd => nd.ffAtoms.filter(a => !DIS[a] && !LOAD[a]))).filter(([, c]) => c >= n / 2 && c >= 2);
+      if (other.length) {
+        const f = other[0][0], low = /^[A-Z][a-z]/.test(f) ? f[0].toLowerCase() + f.slice(1) : f;
+        cond = (/resilience|resistance/i.test(f) ? "in " : "linked to ") + low;
+      }
+    }
+    if (!cond) {
+      const dis = ranked(tally(nd => nd.ffAtoms.map(a => DIS[a]))).filter(([, c]) => c >= n / 4 && c >= need).map(([v]) => v);
+      if (dis.length) cond = "in " + join(dis);
+    }
+    // cell types ("excitatory and inhibitory neurons")
+    const cells = ranked(tally(nd => nd.cfAtoms.map(this.netCellClass))).filter(([, c]) => c >= n / 4 && c >= need).slice(0, 3).map(([v]) => v);
+    const cellTxt = cells.length > 1 && cells.every(c => / neurons$/.test(c)) ? join(cells.map(c => c.replace(/ neurons$/, ""))) + " neurons" : join(cells);
+    // region
+    const GENERIC = new Set(["Brain", "Neocortex", "Cerebral Cortex"]);
+    const tis = ranked(tally(nd => nd.row.tissue && !GENERIC.has(nd.row.tissue) ? [nd.row.tissue] : []));
+    let region = "";
+    for (let k = 1; k <= 2 && k <= tis.length && !region; k++) {
+      const sel = tis.slice(0, k), c = sel.reduce((a, [, x]) => a + x, 0), cAll = sel.reduce((a, [t]) => a + (tisAll.get(t) || 0), 0);
+      if (c >= 2 / 3 * n && sel.every(([, x]) => x >= n / 3 && x >= 2) && (c / n) >= 2 * (cAll / nAll))
+        region = join(sel.map(([t]) => t.split(" ").map(w => /[A-Z].*[A-Z]/.test(w) ? w : w.toLowerCase()).join(" ")));
+    }
+    return dirTxt + (cond ? " " + cond : "") + (cellTxt ? " in " + cellTxt : "") + (region ? " in " + region : "");
+  };
+
+  // seeded random numbers (mulberry32), so the clustering and the layout come out the same every time
+  seededRandom = (seed) => {
+    let s = seed >>> 0;
+    return () => { s = (s + 0x6D2B79F5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  };
+
+  // A graph for leiden(): node i's neighbours are nbr[off[i]] .. nbr[off[i + 1] - 1] with weights w[...]; self = weight
+  // of the edges inside an aggregated node; k = degree (self-loops count twice); m2 = sum of degrees.
+  // edges: [{ a, b, w }] between node indices 0..n-1, each pair once.
+  leidenGraph = (n, edges) => {
+    const cnt = new Int32Array(n), self = new Float64Array(n);
+    edges.forEach(e => { if (e.a === e.b) self[e.a] += e.w; else { cnt[e.a]++; cnt[e.b]++; } });
+    const off = new Int32Array(n + 1); for (let i = 0; i < n; i++) off[i + 1] = off[i] + cnt[i];
+    const pos = off.slice(0, n), nbr = new Int32Array(off[n]), w = new Float64Array(off[n]);
+    edges.forEach(e => { if (e.a === e.b) return; nbr[pos[e.a]] = e.b; w[pos[e.a]++] = e.w; nbr[pos[e.b]] = e.a; w[pos[e.b]++] = e.w; });
+    return this.leidenDegrees(n, off, nbr, w, self);
+  };
+  leidenDegrees = (N, off, nbr, w, self) => {
+    const k = new Float64Array(N); let m2 = 0;
+    for (let i = 0; i < N; i++) { let d = 2 * self[i]; for (let t = off[i]; t < off[i + 1]; t++) d += w[t]; k[i] = d; m2 += d; }
+    return { N, off, nbr, w, self, k, m2 };
+  };
+
+  // Leiden community detection (Traag, Waltman & van Eck 2019, Sci Rep 9:5233) maximising modularity, as igraph's
+  // cluster_leiden(objective_function = "modularity", beta = 0.01, n_iterations = -1). Each pass:
+  //   1. fast local moving: nodes, in random order, move to the neighbouring community with the largest gain in
+  //      modularity (or to an empty one if every move loses); the neighbours of a moved node are visited again
+  //   2. refinement: inside each community, nodes that are still alone merge into well-connected subgroups of it,
+  //      chosen at random with probability ~ exp(gain / 0.01), so every community stays connected
+  //   3. the refined subgroups become the nodes of the next level, which starts from the communities of step 1
+  // Passes repeat, each from the last result, until the partition stops changing.
+  // G0 = leidenGraph(n, edges). Returns the community of each node.
+  leiden = (G0, seed) => {
+    const rnd = this.seededRandom(seed), THETA = 0.01, EPS = 1e-12, n = G0.N;
+    const shuffle = (arr) => { for (let i = arr.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); const t = arr[i]; arr[i] = arr[j]; arr[j] = t; } return arr; };
+    const range = (N) => Array.from({ length: N }, (_, i) => i);
+    if (!G0.m2) return range(n);
+    // 1. fast local moving; comm = community of each node (ids 0..N-1), changed in place
+    const moveNodes = (G, comm) => {
+      const N = G.N, tot = new Float64Array(N), cnt = new Int32Array(N);
+      for (let i = 0; i < N; i++) { tot[comm[i]] += G.k[i]; cnt[comm[i]]++; }
+      const empty = []; for (let c = N - 1; c >= 0; c--) if (!cnt[c]) empty.push(c);
+      const queue = shuffle(range(N)), inQ = new Uint8Array(N).fill(1);
+      const wTo = new Float64Array(N), seen = new Int32Array(N).fill(-1), touched = [];
+      for (let head = 0; head < queue.length; head++) {
+        const i = queue[head], ci = comm[i], ki = G.k[i], t0 = G.off[i], t1 = G.off[i + 1];
+        inQ[i] = 0;
+        for (let t = t0; t < t1; t++) { const c = comm[G.nbr[t]]; if (seen[c] !== head) { seen[c] = head; wTo[c] = 0; touched.push(c); } wTo[c] += G.w[t]; }
+        tot[ci] -= ki; cnt[ci]--;
+        let best = ci, bestGain = (seen[ci] === head ? wTo[ci] : 0) - tot[ci] * ki / G.m2;
+        for (const c of touched) { if (c === ci) continue; const g = wTo[c] - tot[c] * ki / G.m2; if (g > bestGain + EPS) { best = c; bestGain = g; } }
+        if (bestGain < -EPS && cnt[ci] > 0) best = empty.pop();   // every move loses: start a community of its own
+        tot[best] += ki; cnt[best]++; comm[i] = best;
+        if (best !== ci) {
+          if (!cnt[ci]) empty.push(ci);
+          for (let t = t0; t < t1; t++) { const j = G.nbr[t]; if (!inQ[j] && comm[j] !== best) { inQ[j] = 1; queue.push(j); } }
+        }
+        touched.length = 0;
+      }
+    };
+    // 2. refinement of comm; returns the subgroup of each node (named after the node that started it)
+    const refine = (G, comm) => {
+      const N = G.N, ref = Int32Array.from(range(N)), totR = Float64Array.from(G.k), extR = new Float64Array(N), alone = new Uint8Array(N).fill(1);
+      const totC = new Float64Array(N); for (let i = 0; i < N; i++) totC[comm[i]] += G.k[i];
+      for (let i = 0; i < N; i++) for (let t = G.off[i]; t < G.off[i + 1]; t++) if (comm[G.nbr[t]] === comm[i]) extR[i] += G.w[t];
+      const wTo = new Float64Array(N), seen = new Int32Array(N).fill(-1), touched = [], cand = [], gain = [];
+      for (const v of shuffle(range(N))) {
+        if (!alone[v]) continue;
+        const C = comm[v], kv = G.k[v];
+        if (extR[v] < kv * (totC[C] - kv) / G.m2 - EPS) continue;   // not well connected to the rest of its community
+        for (let t = G.off[v]; t < G.off[v + 1]; t++) {
+          const j = G.nbr[t]; if (comm[j] !== C) continue;
+          const T = ref[j]; if (seen[T] !== v) { seen[T] = v; wTo[T] = 0; touched.push(T); } wTo[T] += G.w[t];
+        }
+        cand.length = 0; gain.length = 0; cand.push(v); gain.push(0);   // staying alone is a candidate (gain 0)
+        let gMax = 0;
+        for (const T of touched) {
+          if (extR[T] < totR[T] * (totC[C] - totR[T]) / G.m2 - EPS) continue;   // subgroup not well connected
+          const g = wTo[T] - totR[T] * kv / G.m2; if (g < 0) continue;
+          cand.push(T); gain.push(g); if (g > gMax) gMax = g;
+        }
+        touched.length = 0;
+        let pick = v;
+        if (cand.length > 1) {
+          let sum = 0; for (let q = 0; q < gain.length; q++) { gain[q] = Math.exp((gain[q] - gMax) / THETA); sum += gain[q]; }
+          let r = rnd() * sum; pick = cand[cand.length - 1];
+          for (let q = 0; q < cand.length; q++) { r -= gain[q]; if (r <= 0) { pick = cand[q]; break; } }
+        }
+        if (pick !== v) {
+          extR[pick] += extR[v] - 2 * wTo[pick]; totR[pick] += kv;
+          ref[v] = pick; extR[v] = 0; totR[v] = 0; alone[v] = 0; alone[pick] = 0;
+        }
+      }
+      return ref;
+    };
+    // 3. the next level: one node per group of part
+    const aggregate = (G, part) => {
+      const id = new Int32Array(G.N).fill(-1); let M = 0;
+      for (let i = 0; i < G.N; i++) if (id[part[i]] < 0) id[part[i]] = M++;
+      const to = new Int32Array(G.N); for (let i = 0; i < G.N; i++) to[i] = id[part[i]];
+      const mOff = new Int32Array(M + 1); for (let i = 0; i < G.N; i++) mOff[to[i] + 1]++;
+      for (let a = 0; a < M; a++) mOff[a + 1] += mOff[a];
+      const mPos = mOff.slice(0, M), mem = new Int32Array(G.N); for (let i = 0; i < G.N; i++) mem[mPos[to[i]]++] = i;
+      const self = new Float64Array(M), acc = new Float64Array(M), seen = new Int32Array(M).fill(-1), touched = [];
+      const off = new Int32Array(M + 1), nbrL = [], wL = [];
+      for (let a = 0; a < M; a++) {
+        for (let q = mOff[a]; q < mOff[a + 1]; q++) {
+          const i = mem[q]; self[a] += G.self[i];
+          for (let t = G.off[i]; t < G.off[i + 1]; t++) {
+            const j = G.nbr[t], b = to[j];
+            if (b === a) { if (j > i) self[a] += G.w[t]; continue; }   // each edge inside the group once
+            if (seen[b] !== a) { seen[b] = a; acc[b] = 0; touched.push(b); }
+            acc[b] += G.w[t];
+          }
+        }
+        for (const b of touched) { nbrL.push(b); wL.push(acc[b]); }
+        touched.length = 0; off[a + 1] = nbrL.length;
+      }
+      return { G: this.leidenDegrees(M, off, Int32Array.from(nbrL), Float64Array.from(wL), self), to };
+    };
+    const relabel = (a) => { const m = new Map(); return Int32Array.from(a, c => { if (!m.has(c)) m.set(c, m.size); return m.get(c); }); };
+    const nDistinct = (a) => new Set(a).size;
+    // one pass from a starting partition of the original nodes
+    const pass = (start) => {
+      let G = G0, comm = relabel(start), at = Int32Array.from(range(n));   // at = node of each original node at this level
+      for (let level = 0; level < 100; level++) {
+        moveNodes(G, comm);
+        if (nDistinct(comm) === G.N) break;   // every node alone: done
+        let ref = refine(G, comm);
+        if (nDistinct(ref) === G.N) ref = comm;   // refinement merged nothing: aggregate by the communities (as igraph)
+        const { G: G2, to } = aggregate(G, ref);
+        const comm2 = new Int32Array(G2.N); for (let i = 0; i < G.N; i++) comm2[to[i]] = comm[i];
+        at = Int32Array.from(at, x => to[x]); G = G2; comm = relabel(comm2);
+      }
+      return relabel(Int32Array.from(at, x => comm[x]));
+    };
+    let memb = pass(range(n));
+    for (let it = 0; it < 50; it++) {
+      const next = pass(memb);
+      if (next.every((c, i) => c === memb[i])) break;
+      memb = next;
+    }
+    return Array.from(memb);
+  };
+
+  // Consensus clustering, as in HumanBase functional module discovery (humanbase.readthedocs.io/en/latest/modules.html),
+  // with Leiden in place of Louvain: Leiden is run `runs` times with seeds 1..runs; two nodes that are in the same
+  // cluster in at least `share` of the runs are joined, and the groups joined this way are the result (a node joined to
+  // none is a group on its own). Returns the group of each node (the same number = the same group).
+  consensusCluster = (n, edges, runs, share) => {
+    const sig = new Int32Array(n * runs);   // cluster of node i in run r at i * runs + r
+    const G0 = this.leidenGraph(n, edges);   // built once for all runs
+    for (let r = 0; r < runs; r++) { const c = this.leiden(G0, r + 1); for (let i = 0; i < n; i++) sig[i * runs + r] = c[i]; }
+    const parent = Int32Array.from({ length: n }, (_, i) => i);
+    const find = (x) => { while (parent[x] !== x) { parent[x] = parent[parent[x]]; x = parent[x]; } return x; };
+    const maxApart = runs - Math.ceil(share * runs - 1e-9);   // runs a pair may be apart and still be joined
+    for (let i = 0; i < n; i++) {
+      const a = i * runs;
+      for (let j = i + 1; j < n; j++) {
+        const b = j * runs; let apart = 0;
+        for (let r = 0; r < runs && apart <= maxApart; r++) if (sig[a + r] !== sig[b + r]) apart++;
+        if (apart <= maxApart) { const x = find(i), y = find(j); if (x !== y) parent[x] = y; }
+      }
+    }
+    return Array.from({ length: n }, (_, i) => find(i));
+  };
+
+  // The module network of a Gene Search result. rows = result rows already cut at the FDR p-value cutoff;
+  // o = { minGenes, minOverlap }. Returns nodes (lists in a module), edges, modules (with description and most
+  // recurring genes), how many lists had enough genes (nCandidates), how many of them were left out (nLeftOut) and, of
+  // those, how many had no edge at all (nNoLink); the others had edges but no stable partner in the consensus.
+  moduleNetwork = (rows, o) => {
+    const G = window.Genedex;
+    if (!this._listByGl) { this._listByGl = {}; G.lists.forEach(l => { this._listByGl[l.gl] = l; }); }
+    const byGl = this._listByGl;
+    // sorted by GL ID, so the result does not depend on how the table is sorted
+    const lists = rows.filter(r => r.nOverlap >= o.minGenes).sort((a, b) => String(a.gl).localeCompare(String(b.gl)));
+    const n = lists.length;
+    // matched query genes of each list as sorted numbers, for fast intersections
+    const geneNo = new Map();
+    const sets = lists.map(r => Int32Array.from(r.overlap.map(g => { if (!geneNo.has(g)) geneNo.set(g, geneNo.size); return geneNo.get(g); })).sort());
+    const edges = [];
+    for (let i = 0; i < n; i++) {
+      const A = sets[i];
+      for (let j = i + 1; j < n; j++) {
+        const B = sets[j];
+        let shared = 0, x = 0, y = 0;
+        while (x < A.length && y < B.length) { if (A[x] === B[y]) { shared++; x++; y++; } else if (A[x] < B[y]) x++; else y++; }
+        if (!shared) continue;
+        const w = shared / Math.min(A.length, B.length);
+        if (w >= o.minOverlap - 1e-9) edges.push({ a: i, b: j, w, shared });
+      }
+    }
+    const comm = edges.length ? this.consensusCluster(n, edges, 100, 0.9) : lists.map((_, i) => i);
+    const linked = new Uint8Array(n); edges.forEach(e => { linked[e.a] = 1; linked[e.b] = 1; });
+    // modules: communities with two or more lists, numbered by size
+    const groups = new Map();
+    comm.forEach((c, i) => { if (!groups.has(c)) groups.set(c, []); groups.get(c).push(i); });
+    const kept = [...groups.values()].filter(g => g.length > 1).sort((a, b) => b.length - a.length || a[0] - b[0]);
+    const moduleOf = new Int32Array(n);
+    kept.forEach((g, m) => g.forEach(i => { moduleOf[i] = m + 1; }));
+    const keepIdx = [], newIdx = new Map();
+    for (let i = 0; i < n; i++) if (moduleOf[i]) { newIdx.set(i, keepIdx.length); keepIdx.push(i); }
+    const nodes = keepIdx.map(i => {
+      const r = lists[i], l = byGl[r.gl];
+      return { id: r.gl, row: r, module: moduleOf[i], ffAtoms: (l && l.ffAtoms) || r.ff || [], cfAtoms: (l && l.cfAtoms) || r.cf || [], study: G.compute.contextStudyKey(l || r) };
+    });
+    const netEdges = edges.filter(e => moduleOf[e.a] && moduleOf[e.b]).map(e => ({ a: newIdx.get(e.a), b: newIdx.get(e.b), w: e.w, shared: e.shared }));
+    // lists per tissue in the whole network (for the region of the descriptions)
+    const tisAll = new Map(); nodes.forEach(nd => { if (nd.row.tissue) tisAll.set(nd.row.tissue, (tisAll.get(nd.row.tissue) || 0) + 1); });
+    const desc = (mp) => [...mp.entries()].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0])));
+    const modules = kept.map((_, m) => {
+      const mem = nodes.filter(nd => nd.module === m + 1), nm = mem.length;
+      const genes = new Map(); mem.forEach(nd => nd.row.overlap.forEach(g => genes.set(g, (genes.get(g) || 0) + 1)));
+      return { id: m + 1, n: nm, nStudies: new Set(mem.map(nd => nd.study)).size, desc: this.moduleDescription(mem, tisAll, nodes.length),
+        genes: desc(genes).map(([g, c]) => ({ gene: g, n: c, share: c / nm })) };
+    });
+    return { nodes, edges: netEdges, modules, nCandidates: n, nLeftOut: n - nodes.length, nNoLink: n - linked.reduce((a, x) => a + x, 0) };
+  };
+
+  // Layout of the module network. Each module is laid out on its own (Fruchterman-Reingold on its edges, weights =
+  // overlap coefficient), then the modules are packed: M1 in the centre and each next module touching one already
+  // placed, at the free spot closest to the modules it shares edges with (or else closest to the centre).
+  // shown = the modules to draw. Returns the node positions (node index -> {x, y}) in layout units (about one
+  // unit between linked lists).
+  moduleLayout = (net, shown) => {
+    const rnd = this.seededRandom(7);
+    const members = new Map(), inside = new Map();
+    net.nodes.forEach((nd, i) => { if (!shown.has(nd.module)) return; if (!members.has(nd.module)) members.set(nd.module, []); members.get(nd.module).push(i); });
+    net.edges.forEach(e => { const m = net.nodes[e.a].module; if (m !== net.nodes[e.b].module || !members.has(m)) return; if (!inside.has(m)) inside.set(m, []); inside.get(m).push(e); });
+    const ids = [...members.keys()].sort((a, b) => a - b), local = new Map(), radius = new Map();
+    ids.forEach(m => {
+      const mem = members.get(m), n = mem.length, at = new Map(mem.map((i, k) => [i, k]));
+      const es = (inside.get(m) || []).map(e => [at.get(e.a), at.get(e.b), e.w]);
+      const X = new Float64Array(n), Y = new Float64Array(n), dx = new Float64Array(n), dy = new Float64Array(n);
+      for (let k = 0; k < n; k++) { const r = Math.sqrt(rnd() * n) * 0.6, t = rnd() * 2 * Math.PI; X[k] = r * Math.cos(t); Y[k] = r * Math.sin(t); }
+      let temp = Math.sqrt(n) * 0.5 + 0.5;
+      const iters = n > 400 ? 120 : 300;
+      for (let it = 0; it < iters; it++) {
+        dx.fill(0); dy.fill(0);
+        // repulsion 1/d between every pair, attraction d^2 x weight along each edge (distance unit k = 1)
+        for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) {
+          let ex = X[a] - X[b], ey = Y[a] - Y[b], d2 = ex * ex + ey * ey;
+          if (d2 < 1e-9) { ex = (rnd() - 0.5) * 1e-3; ey = (rnd() - 0.5) * 1e-3; d2 = ex * ex + ey * ey; }
+          const f = 1 / d2; dx[a] += ex * f; dy[a] += ey * f; dx[b] -= ex * f; dy[b] -= ey * f;
+        }
+        for (const [a, b, w] of es) { const ex = X[a] - X[b], ey = Y[a] - Y[b], f = Math.sqrt(ex * ex + ey * ey) * w; dx[a] -= ex * f; dy[a] -= ey * f; dx[b] += ex * f; dy[b] += ey * f; }
+        for (let a = 0; a < n; a++) {
+          dx[a] -= X[a] * 0.08; dy[a] -= Y[a] * 0.08;   // a weak pull to the middle keeps loose lists close
+          const d = Math.sqrt(dx[a] * dx[a] + dy[a] * dy[a]); if (d < 1e-12) continue;
+          const lim = Math.min(d, temp); X[a] += dx[a] / d * lim; Y[a] += dy[a] / d * lim;
+        }
+        temp = Math.max(0.005, temp * 0.97);
+      }
+      let cx = 0, cy = 0, R = 0;
+      for (let k = 0; k < n; k++) { cx += X[k] / n; cy += Y[k] / n; }
+      for (let k = 0; k < n; k++) { X[k] -= cx; Y[k] -= cy; R = Math.max(R, Math.hypot(X[k], Y[k])); }
+      local.set(m, { mem, X, Y }); radius.set(m, R + 0.7);
+    });
+    // edges between modules, summed overlap coefficients
+    const key = (a, b) => a < b ? a + "-" + b : b + "-" + a, link = new Map();
+    net.edges.forEach(e => { const ma = net.nodes[e.a].module, mb = net.nodes[e.b].module; if (ma !== mb && members.has(ma) && members.has(mb)) link.set(key(ma, mb), (link.get(key(ma, mb)) || 0) + e.w); });
+    const centre = new Map(), gap = 1.6, steps = ids.length > 120 ? 12 : 36;
+    ids.forEach((m, n0) => {
+      const R = radius.get(m);
+      if (!n0) { centre.set(m, { x: 0, y: 0 }); return; }
+      let best = null, right = 0;
+      centre.forEach((c, q) => {
+        right = Math.max(right, c.x + radius.get(q));
+        const D = radius.get(q) + R + gap;
+        for (let st = 0; st < steps; st++) {
+          const t = 2 * Math.PI * st / steps, x = c.x + D * Math.cos(t), y = c.y + D * Math.sin(t);
+          let ok = true;
+          for (const [q2, c2] of centre) if (Math.hypot(x - c2.x, y - c2.y) < radius.get(q2) + R + gap - 1e-6) { ok = false; break; }
+          if (!ok) continue;
+          let ws = 0, wd = 0;
+          centre.forEach((c2, q2) => { const w = link.get(key(m, q2)) || 0; if (w) { ws += w; wd += w * Math.hypot(x - c2.x, y - c2.y); } });
+          // y counts more than x, so the modules spread across a wide screen
+          const score = (ws ? wd / ws : 0) + Math.hypot(x, y * 1.4) * (ws ? 0.25 : 1);
+          if (!best || score < best.score) best = { x, y, score };
+        }
+      });
+      centre.set(m, best || { x: right + R + gap, y: 0 });
+    });
+    const pos = new Map();
+    ids.forEach(m => { const { mem, X, Y } = local.get(m), c = centre.get(m); mem.forEach((i, k) => pos.set(i, { x: c.x + X[k], y: c.y + Y[k] })); });
+    return { ids, members, pos };
+  };
+
+  // A number box for the Network controls. A typed value is applied on Enter or on leaving the box (each change
+  // re-runs the clustering, so not at every keystroke); the arrows apply at once. Out-of-range values are brought
+  // into range, whole-number boxes round; text that is not a number puts the last value back. Escape undoes the typing.
+  NetNumber = ({ value, min, max, step, integer, label, onCommit }) => {
+    const h = React.createElement, C = this.C;
+    const [draft, setDraft] = React.useState(null);   // typed text not yet applied
+    const parse = (t) => { const v = parseFloat(String(t).replace(",", ".")); return String(t).trim() !== "" && isFinite(v) ? v : null; };
+    const commit = (t) => {
+      setDraft(null);
+      const v = parse(t); if (v == null) return;
+      const c = Math.min(max, Math.max(min, integer ? Math.round(v) : +v.toFixed(3)));
+      if (c !== value) onCommit(c);
+    };
+    const v = draft == null ? null : parse(draft), bad = draft != null && (v == null || v < min || v > max || (integer && v !== Math.round(v)));
+    return h("input", { type: "number", min, max, step, inputMode: integer ? "numeric" : "decimal", "aria-label": label,
+      title: "Type a value from " + min + " to " + max + (integer ? " (whole number)" : "") + " and press Enter, or use the arrows",
+      value: draft != null ? draft : String(value),
+      onChange: e => { if (e.nativeEvent && e.nativeEvent.inputType) setDraft(e.target.value); else commit(e.target.value); },   // typing, or an arrow
+      onBlur: e => { if (draft != null) commit(e.target.value); },
+      onKeyDown: e => { if (e.key === "Enter") { e.preventDefault(); commit(e.currentTarget.value); } else if (e.key === "Escape") setDraft(null); },
+      style: { width: integer ? 60 : 68, padding: "4px 6px", border: "1px solid " + (bad ? "#b91c1c" : draft != null ? C.ff : C.line), borderRadius: 7,
+        fontSize: 12, fontFamily: "'IBM Plex Mono',monospace", color: C.ink, background: C.bg, outline: "none" } });
+  };
+
+  // The Network view of Gene Search, laid out like HumanBase's module overview: the module network on the left,
+  // the modules (and the genes) on the right. Click a list or a module row to pick out its module, click a gene
+  // to pick out the lists that contain it, click the background to clear.
+  SearchNetwork = ({ res, fdr, opts, setOpts }) => {
+    const h = React.createElement, C = this.C;
+    const { useState, useMemo, useRef, useEffect } = React;
+    const mono = "'IBM Plex Mono',monospace";
+    const wrapRef = useRef(null), svgRef = useRef(null), dragRef = useRef(null);
+    const [size, setSize] = useState({ w: 0, h: 0 });
+    const [view, setView] = useState({ k: 1, x: 0, y: 0 });
+    const [hover, setHover] = useState(null);           // hovered list: { i, x, y }
+    const [hoverEdge, setHoverEdge] = useState(null);   // hovered edge: { k, x, y }
+    const [selMod, setSelMod] = useState(null);
+    const [selList, setSelList] = useState(null);
+    const [selGene, setSelGene] = useState(null);
+    const [tab, setTab] = useState("modules");
+    const [nodePos, setNodePos] = useState(() => new Map());   // lists dragged to a new place: index -> layout position
+    const nodeDrag = useRef(null), justDragged = useRef(false);
+    const net = useMemo(() => this.moduleNetwork(res.rows.filter(r => fdr >= 1 || r.fdr <= fdr), opts), [res, fdr, opts.minGenes, opts.minOverlap]);
+    const shown = useMemo(() => new Set(net.modules.filter(m => m.n >= opts.minModule).map(m => m.id)), [net, opts.minModule]);
+    const lay = useMemo(() => this.moduleLayout(net, shown), [net, shown]);
+    useEffect(() => { setSelMod(null); setSelList(null); setSelGene(null); setHover(null); setHoverEdge(null); setView({ k: 1, x: 0, y: 0 }); setNodePos(new Map()); }, [lay]);
+    // a list picked (in the graph or the panel): bring its row, with its matching genes, into view in the panel
+    useEffect(() => {
+      const nd = selList != null && net.nodes[selList]; if (!nd) return;
+      const row = document.querySelector('[data-gdx-net-list="' + nd.id + '"]'); if (row) row.scrollIntoView({ block: "nearest" });
+    }, [selList]);
+    useEffect(() => {
+      const el = wrapRef.current; if (!el) return;
+      const ro = new ResizeObserver(() => setSize({ w: el.clientWidth, h: el.clientHeight }));
+      ro.observe(el); return () => ro.disconnect();
+    }, []);
+    // the side panel's width: below 340 px the module table drops its Lists and Studies columns (shown under each
+    // description instead), so nothing is cut off on the right
+    const panelRef = useRef(null);
+    const [panelW, setPanelW] = useState(0);
+    useEffect(() => {
+      const el = panelRef.current; if (!el) return;
+      const ro = new ResizeObserver(() => setPanelW(el.clientWidth));
+      ro.observe(el); return () => ro.disconnect();
+    }, []);
+    const narrow = panelW > 0 && panelW < 340;
+    // fit the layout into the drawing area
+    const fit = useMemo(() => {
+      if (!size.w || !size.h || !lay.pos.size) return null;
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      lay.pos.forEach(q => { x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y); });
+      const pad = 36, s = Math.min((size.w - 2 * pad) / Math.max(x1 - x0, 1e-6), (size.h - 2 * pad - 14) / Math.max(y1 - y0, 1e-6), 40);
+      return { s, tx: (size.w - (x0 + x1) * s) / 2, ty: (size.h - (y0 + y1) * s) / 2 + 7 };
+    }, [size, lay]);
+    useEffect(() => {
+      const svg = svgRef.current; if (!svg) return;
+      const onWheel = (e) => {
+        e.preventDefault();
+        const r = svg.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top;
+        setView(v => { const k = Math.max(0.5, Math.min(10, v.k * (e.deltaY < 0 ? 1.15 : 1 / 1.15))); return { k, x: px - (px - v.x) * (k / v.k), y: py - (py - v.y) * (k / v.k) }; });
+      };
+      svg.addEventListener("wheel", onWheel, { passive: false });
+      return () => svg.removeEventListener("wheel", onWheel);
+    }, [!!fit]);
+
+    const px = (q) => [q.x * fit.s + fit.tx, q.y * fit.s + fit.ty];
+    const posOf = (i) => nodePos.get(i) || lay.pos.get(i);
+    // circle size follows the number of matching genes: area proportional to it (radius 2.2 x square root), so 5 genes
+    // = 4.9 px, 10 = 7 px, 20 = 9.8 px; capped at 14 px and so that linked lists do not overlap
+    const rOf = (nd) => Math.max(2, Math.min(2.2 * Math.sqrt(nd.row.nOverlap), 14, fit.s * 0.45));
+    const dimOf = (nd) => (selMod != null && nd.module !== selMod) || (selGene != null && !nd.row.overlap.includes(selGene));
+    const clearSel = () => { setSelMod(null); setSelList(null); setSelGene(null); };
+    // drawn edges as segments (before zoom): k = index in net.edges, then the two ends
+    const segs = useMemo(() => {
+      if (!fit) return [];
+      const out = [];
+      net.edges.forEach((e, k) => {
+        if (!lay.pos.has(e.a) || !lay.pos.has(e.b)) return;
+        const A = posOf(e.a), B = posOf(e.b);
+        out.push([k, A.x * fit.s + fit.tx, A.y * fit.s + fit.ty, B.x * fit.s + fit.tx, B.y * fit.s + fit.ty]);
+      });
+      return out;
+    }, [net, lay, fit, nodePos]);
+    // the nearest edge within 4 screen pixels of a point in the drawing area (faded edges are skipped), or -1
+    const edgeAt = (sx, sy) => {
+      if (!opts.edges) return -1;
+      const gx = (sx - view.x) / view.k, gy = (sy - view.y) / view.k, tol = 4 / view.k;
+      let best = -1, bd = tol * tol;
+      segs.forEach(([k, ax, ay, bx, by]) => {
+        if (gx < Math.min(ax, bx) - tol || gx > Math.max(ax, bx) + tol || gy < Math.min(ay, by) - tol || gy > Math.max(ay, by) + tol) return;
+        const dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy;
+        const t = L ? Math.max(0, Math.min(1, ((gx - ax) * dx + (gy - ay) * dy) / L)) : 0;
+        const qx = ax + t * dx - gx, qy = ay + t * dy - gy, d = qx * qx + qy * qy;
+        if (d < bd) { const e = net.edges[k]; if (dimOf(net.nodes[e.a]) || dimOf(net.nodes[e.b])) return; bd = d; best = k; }
+      });
+      return best;
+    };
+    const modRows = net.modules.filter(m => shown.has(m.id));
+
+    // genes: lists in the drawn network, and the module where the gene is in the largest share of the lists
+    const geneRows = useMemo(() => {
+      const cnt = new Map(), modSize = new Map(net.modules.map(m => [m.id, m.n]));
+      lay.pos.forEach((_, i) => {
+        const nd = net.nodes[i];
+        nd.row.overlap.forEach(g => { let e = cnt.get(g); if (!e) { e = { gene: g, n: 0, byMod: new Map() }; cnt.set(g, e); } e.n++; e.byMod.set(nd.module, (e.byMod.get(nd.module) || 0) + 1); });
+      });
+      return [...cnt.values()].map(e => {
+        let main = null;
+        e.byMod.forEach((c, m) => { const share = c / modSize.get(m); if (!main || share > main.share || (share === main.share && m < main.m)) main = { m, share }; });
+        return { gene: e.gene, n: e.n, main };
+      }).sort((a, b) => b.n - a.n || a.gene.localeCompare(b.gene));
+    }, [net, lay]);
+
+    // ---- toolbar ----
+    const numBox = (label, key, box, help) => h("label", { style: { display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: C.sub, whiteSpace: "nowrap" } }, label,
+      h(this.NetNumber, { ...box, label, value: opts[key], onCommit: v => setOpts(o => ({ ...o, [key]: v })) }),
+      h(this.InfoTip, { label, text: help }));
+    const toolbar = h("div", { style: { flex: "0 0 auto", display: "flex", alignItems: "center", gap: 20, flexWrap: "wrap", padding: "10px 20px", borderBottom: "1px solid " + C.line } },
+      h("h2", { style: { margin: 0, fontSize: 16, fontWeight: 600, color: C.ink } }, "Network"),
+      numBox("Matched genes ≥", "minGenes", { min: 1, max: 1000, step: 1, integer: true },
+        "A list joins the network when it is at or below the FDR p-value cutoff and has at least this many matching genes. Type a whole number and press Enter, or use the arrows."),
+      numBox("Overlap coefficient ≥", "minOverlap", { min: 0, max: 1, step: 0.05 },
+        "Two lists are linked when they share at least this share of their matched genes: shared genes ÷ matched genes of the smaller list. Higher values keep only lists matched by nearly the same genes. Type any value from 0 to 1 and press Enter, or use the arrows (steps of 0.05)."),
+      numBox("Module size ≥", "minModule", { min: 2, max: 1000, step: 1, integer: true },
+        "Modules with fewer lists are hidden. Module numbers do not change: M1 is always the largest module. Type a whole number from 2 and press Enter, or use the arrows."),
+      h("label", { style: { display: "flex", alignItems: "center", gap: 6, fontSize: 12, color: C.sub, cursor: "pointer" } },
+        h("input", { type: "checkbox", checked: !!opts.edges, onChange: e => { const on = e.target.checked; setOpts(o => ({ ...o, edges: on })); }, style: { accentColor: C.ff, margin: 0 } }), "Show edges"));
+    // ---- graph ----
+    const empty = !net.nCandidates ? "No list at or below the FDR p-value cutoff has " + opts.minGenes + " or more matching genes. Raise the FDR p-value cutoff (1 keeps every list) or lower Matched genes."
+      : !net.nodes.length && net.nNoLink < net.nCandidates ? "No lists stay in the same module in at least 90% of the 100 clustering runs. Change the overlap coefficient or Matched genes."
+      : !net.nodes.length ? "None of the " + net.nCandidates + " lists with " + opts.minGenes + " or more matching genes share enough of them to be linked. Lower the overlap coefficient or Matched genes."
+      : !lay.ids.length ? "No module has " + opts.minModule + " or more lists. Lower Module size." : null;
+    let graph = null;
+    if (fit && !empty) {
+      let on = "", off = "", hot = "";
+      const he = hoverEdge && opts.edges ? net.edges[hoverEdge.k] : null;
+      if (opts.edges) segs.forEach(([k, ax, ay, bx, by]) => {
+        const e = net.edges[k], seg = "M" + ax.toFixed(1) + " " + ay.toFixed(1) + "L" + bx.toFixed(1) + " " + by.toFixed(1);
+        if (e === he) hot = seg;
+        if (dimOf(net.nodes[e.a]) || dimOf(net.nodes[e.b])) off += seg; else on += seg;
+      });
+      const order = [...lay.pos.keys()].sort((a, b) => (dimOf(net.nodes[b]) ? 1 : 0) - (dimOf(net.nodes[a]) ? 1 : 0));   // faded lists below
+      const labels = lay.ids.map(m => {
+        let top = Infinity, sx = 0, topR = 0; const mem = lay.members.get(m);
+        mem.forEach(i => { const [x, y] = px(posOf(i)); sx += x; if (y < top) { top = y; topR = rOf(net.nodes[i]); } });
+        return { m, x: sx / mem.length, y: top - topR - 5 };
+      });
+      graph = h("svg", { ref: svgRef, "data-gdx-plot": "network", xmlns: "http://www.w3.org/2000/svg", viewBox: "0 0 " + size.w + " " + size.h, width: size.w, height: size.h, role: "img",
+          "aria-label": "Module network of " + lay.pos.size + " gene lists in " + lay.ids.length + (lay.ids.length === 1 ? " module" : " modules"),
+          style: { display: "block", cursor: dragRef.current && dragRef.current.moved ? "grabbing" : "grab", userSelect: "none" },
+          onMouseDown: e => { if (e.button === 0) dragRef.current = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y, moved: false }; },
+          onMouseMove: e => {
+            const d = dragRef.current;
+            if (d) { const ddx = e.clientX - d.x, ddy = e.clientY - d.y; if (Math.abs(ddx) + Math.abs(ddy) > 3) d.moved = true; if (d.moved) { if (hoverEdge) setHoverEdge(null); setView(v => ({ ...v, x: d.vx + ddx, y: d.vy + ddy })); } return; }
+            if (nodeDrag.current || e.target.tagName === "circle") return;   // dragging a list, or over a list (its own tooltip)
+            const r = wrapRef.current.getBoundingClientRect(), sx = e.clientX - r.left, sy = e.clientY - r.top, k = edgeAt(sx, sy);
+            if (k < 0) { if (hoverEdge) setHoverEdge(null); }
+            else if (!hoverEdge || hoverEdge.k !== k || Math.abs(hoverEdge.x - sx) + Math.abs(hoverEdge.y - sy) > 12) setHoverEdge({ k, x: sx, y: sy });
+          },
+          onMouseUp: () => { const d = dragRef.current; dragRef.current = null; if (d && !d.moved) clearSel(); },
+          onMouseLeave: () => { dragRef.current = null; setHoverEdge(null); } },
+        h("rect", { width: size.w, height: size.h, fill: "#ffffff" }),
+        h("g", { "data-gdx-zoom": "", transform: "translate(" + view.x + "," + view.y + ") scale(" + view.k + ")" },
+          off && h("path", { "data-gdx-edges": "off", d: off, fill: "none", stroke: "#4b5563", strokeOpacity: 0.1, strokeWidth: 0.8, vectorEffect: "non-scaling-stroke" }),
+          on && h("path", { "data-gdx-edges": "on", d: on, fill: "none", stroke: "#4b5563", strokeOpacity: 0.6, strokeWidth: 0.8, vectorEffect: "non-scaling-stroke" }),
+          hot && h("path", { d: hot, fill: "none", stroke: C.ink, strokeWidth: 2.5, vectorEffect: "non-scaling-stroke", style: { pointerEvents: "none" } }),
+          order.map(i => {
+            const nd = net.nodes[i], [x, y] = px(posOf(i)), dim = dimOf(nd), sel = selList === i || (he != null && (he.a === i || he.b === i));
+            return h("circle", { key: nd.id, cx: x.toFixed(1), cy: y.toFixed(1), r: rOf(nd).toFixed(2), fill: this.netColour(nd.module), fillOpacity: dim ? 0.18 : 1,
+              stroke: sel ? C.ink : "#ffffff", strokeWidth: sel ? 2.5 : 1, strokeOpacity: dim ? 0.3 : 1, vectorEffect: "non-scaling-stroke", style: { cursor: "pointer" },
+              onMouseDown: e => {
+                e.stopPropagation(); if (e.button !== 0) return;
+                const p0 = posOf(i), x0 = e.clientX, y0 = e.clientY, k = view.k * fit.s, d = { moved: false };
+                const move = (ev) => {
+                  const dx = ev.clientX - x0, dy = ev.clientY - y0;
+                  if (!d.moved && Math.abs(dx) + Math.abs(dy) <= 3) return;
+                  if (!d.moved) { d.moved = true; setHover(null); setHoverEdge(null); }
+                  setNodePos(m => new Map(m).set(i, { x: p0.x + dx / k, y: p0.y + dy / k }));
+                };
+                const up = () => {
+                  window.removeEventListener("mousemove", move, true); window.removeEventListener("mouseup", up, true);
+                  nodeDrag.current = null;
+                  if (d.moved) { justDragged.current = true; setTimeout(() => { justDragged.current = false; }, 0); }   // the click that ends a drag does not select
+                };
+                nodeDrag.current = d;
+                window.addEventListener("mousemove", move, true); window.addEventListener("mouseup", up, true);
+              },
+              onMouseUp: e => e.stopPropagation(),
+              onMouseEnter: e => { if (nodeDrag.current) return; const r = wrapRef.current.getBoundingClientRect(); setHoverEdge(null); setHover({ i, x: e.clientX - r.left, y: e.clientY - r.top }); },
+              onMouseLeave: () => setHover(null),
+              onClick: () => { if (justDragged.current) return; setSelGene(null); if (sel) { setSelList(null); setSelMod(null); } else { setSelList(i); setSelMod(nd.module); setTab("modules"); } } });
+          }),
+          labels.map(l => h("text", { key: "M" + l.m, x: l.x.toFixed(1), y: l.y.toFixed(1), textAnchor: "middle", fontSize: 13, fontWeight: 700, fill: C.ink,
+            opacity: selMod != null && selMod !== l.m ? 0.3 : 1, stroke: "#ffffff", strokeWidth: 3, paintOrder: "stroke", style: { pointerEvents: "none" } }, "M" + l.m))));
+    }
+    let tip = null;
+    if (hover && fit && net.nodes[hover.i]) {
+      const nd = net.nodes[hover.i], r = nd.row, left = hover.x + 300 > size.w;
+      tip = h("div", { role: "tooltip", style: { position: "absolute", left: left ? undefined : hover.x + 14, right: left ? size.w - hover.x + 14 : undefined, top: Math.min(hover.y + 12, size.h - 150), zIndex: 5, width: 290,
+          padding: "8px 11px", borderRadius: 6, background: C.act, color: "#fff", boxShadow: "0 4px 14px rgba(0,0,0,.2)", pointerEvents: "none", fontSize: 12, lineHeight: 1.5 } },
+        h("div", { style: { fontWeight: 600 } }, r.name),
+        h("div", { style: { opacity: .8 } }, r.gl + " · " + (r.author || "") + " · M" + nd.module),
+        h("div", { style: { marginTop: 4 } }, r.nOverlap + (r.nOverlap === 1 ? " matching gene: " : " matching genes: ") + r.overlap.slice(0, 14).join(", ") + (r.overlap.length > 14 ? ", …" : "")));
+    }
+    if (!tip && hoverEdge && fit && opts.edges && net.edges[hoverEdge.k]) {
+      const e = net.edges[hoverEdge.k], A = net.nodes[e.a], B = net.nodes[e.b], left = hoverEdge.x + 330 > size.w;
+      const inB = new Set(B.row.overlap), shared = A.row.overlap.filter(g => inB.has(g));
+      const smaller = Math.min(A.row.overlap.length, B.row.overlap.length);
+      const listLine = (nd) => h("div", { key: nd.id, style: { marginTop: 5, display: "flex", gap: 7, alignItems: "baseline" } },
+        h("span", { style: { width: 9, height: 9, borderRadius: "50%", background: this.netColour(nd.module), border: "1px solid #fff", flex: "0 0 auto", position: "relative", top: 1 } }),
+        h("span", null, h("span", { style: { fontWeight: 600 } }, nd.row.name),
+          h("span", { style: { opacity: .8 } }, " · " + nd.row.gl + " · " + (nd.row.author || "") + " · M" + nd.module + " · " + nd.row.overlap.length + (nd.row.overlap.length === 1 ? " matching gene" : " matching genes"))));
+      tip = h("div", { role: "tooltip", style: { position: "absolute", left: left ? undefined : hoverEdge.x + 14, right: left ? size.w - hoverEdge.x + 14 : undefined, top: Math.max(4, Math.min(hoverEdge.y + 12, size.h - 230)), zIndex: 5, width: 320,
+          padding: "8px 11px", borderRadius: 6, background: C.act, color: "#fff", boxShadow: "0 4px 14px rgba(0,0,0,.2)", pointerEvents: "none", fontSize: 12, lineHeight: 1.5 } },
+        h("div", { style: { fontWeight: 600 } }, "Overlap coefficient " + e.w.toFixed(2)),
+        h("div", { style: { opacity: .8 } }, e.shared + " shared " + (e.shared === 1 ? "gene" : "genes") + " ÷ " + smaller + " matching in the smaller list"
+          + (A.module === B.module ? " · both in M" + A.module : " · links M" + A.module + " and M" + B.module)),
+        listLine(A), listLine(B),
+        h("div", { style: { marginTop: 5 } }, "Shared: " + shared.slice(0, 20).join(", ") + (shared.length > 20 ? ", …" : "")));
+    }
+    const moved = view.k !== 1 || view.x !== 0 || view.y !== 0 || nodePos.size > 0;
+    // the graph, with a strip under it for the counts and the key (outside the drawing, so it hides no list)
+    const graphArea = h("div", { style: { flex: 1, minWidth: 0, display: "flex", flexDirection: "column" } },
+      h("div", { ref: wrapRef, style: { flex: 1, minHeight: 0, position: "relative", overflow: "hidden", background: "#ffffff" } },
+        empty ? h("div", { style: { position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", padding: 40, textAlign: "center", color: C.mut, fontSize: 14, lineHeight: 1.6 } }, h("div", { style: { maxWidth: 460 } }, empty)) : graph,
+        tip,
+        !empty && moved && h("button", { type: "button", onClick: () => { setView({ k: 1, x: 0, y: 0 }); setNodePos(new Map()); }, title: "Undo zoom, pan and moved lists",
+          style: { position: "absolute", top: 10, right: 12, border: "1px solid " + C.line, background: C.bg, color: C.sub, borderRadius: 7, padding: "5px 10px", fontSize: 12, cursor: "pointer" } }, "Reset view")),
+      !empty && h("div", { style: { flex: "0 0 auto", padding: "7px 20px 9px", borderTop: "1px solid " + C.line, fontSize: 12, lineHeight: 1.6, color: C.mut } },
+        h("div", null, "Each circle is a gene list; the size increases with the number of matching genes. The nodes' colour and label show their module, and a line joins two lists that share matched genes. Hover over a node or an edge for details, drag a node to move it or the background to pan, scroll to zoom, and click a list, a module or a gene to select it.")));
+
+    // ---- panel: modules and genes ----
+    const descNode = (m) => h("div", { style: { color: C.ink, lineHeight: 1.45, overflowWrap: "anywhere" } }, m.desc,
+      narrow && h("div", { style: { marginTop: 3, fontFamily: mono, fontSize: 11, color: C.mut } }, m.n + (m.n === 1 ? " list · " : " lists · ") + m.nStudies + (m.nStudies === 1 ? " study" : " studies")));
+    const swatch = (m) => h("span", { "aria-hidden": "true", style: { display: "inline-block", width: 12, height: 12, borderRadius: 3, background: this.netColour(m), flex: "0 0 auto" } });
+    const th = (t, right, w) => h("th", { scope: "col", style: { textAlign: right ? "right" : "left", padding: "7px 8px", fontSize: 11, fontWeight: 600, color: C.mut, textTransform: "uppercase", letterSpacing: ".03em", position: "sticky", top: 0, background: C.panel, borderBottom: "1px solid " + C.line, width: w, whiteSpace: "nowrap" } }, t);
+    const td = (content, right, extra) => h("td", { style: { padding: "8px 8px", textAlign: right ? "right" : "left", verticalAlign: "top", ...(extra || {}) } }, content);
+    // help (optional): a "?" beside the heading, like those of the search panel, that shows the text on hover
+    // (a browser tooltip, so the panel's scroll box does not cut it off)
+    const subhead = (t, help) => h("div", { style: { fontSize: 11, fontWeight: 600, color: C.sub, textTransform: "uppercase", letterSpacing: ".03em", marginBottom: 5, display: "flex", alignItems: "center", gap: 6 } }, t,
+      help && h("span", { tabIndex: 0, role: "img", "aria-label": help, title: help, style: { flex: "0 0 auto", width: 16, height: 16, borderRadius: "50%", border: "1px solid " + C.line, background: C.panel, color: C.mut,
+        fontSize: 11, fontWeight: 700, display: "inline-flex", alignItems: "center", justifyContent: "center", cursor: "help", textTransform: "none", letterSpacing: 0 } }, "?"));
+    const chip = { fontFamily: mono, fontSize: 12, background: C.bg, border: "1px solid " + C.line, borderRadius: 4, padding: "1px 6px", color: C.ink };
+    const detail = (m) => {
+      const mem = (lay.members.get(m.id) || []).slice().sort((a, b) => net.nodes[a].row.fdr - net.nodes[b].row.fdr || net.nodes[b].row.nOverlap - net.nodes[a].row.nOverlap);
+      return h("div", { style: { display: "flex", flexDirection: "column", gap: 12 } },
+        h("div", null, subhead("Most recurring genes", "The query genes that come up in the most lists of this module (up to 12, most frequent first). The percentage is the share of the module's lists that have the gene among their matching genes."),
+          h("div", { style: { display: "flex", flexWrap: "wrap", gap: 4 } }, m.genes.slice(0, 12).map(g => h("span", { key: g.gene, style: chip },
+            g.gene, h("span", { style: { color: C.mut, marginLeft: 4 } }, Math.round(100 * g.share) + "%"))))),
+        // each list opens to show its full name and all its matching genes (A-Z); it is also picked out in the graph
+        h("div", null, subhead(m.n + " lists"),
+          mem.map(i => { const r = net.nodes[i].row, on = selList === i, genes = r.overlap.slice().sort((a, b) => a.localeCompare(b));
+            return h("div", { key: r.gl, "data-gdx-net-list": r.gl, style: { borderRadius: 5, background: on ? C.panel2 : "transparent", outline: on ? "1px solid " + C.line : "none" } },
+              h("div", { ...this.pressable(() => setSelList(on ? null : i)), "aria-expanded": on ? "true" : "false", title: on ? undefined : r.name + " (click to see its matching genes)",
+                  style: { display: "flex", alignItems: "baseline", gap: 8, padding: "4px 6px", cursor: "pointer", fontSize: 12 } },
+                h("span", { style: { fontFamily: mono, fontSize: 11, color: C.mut, flex: "0 0 auto" } }, r.gl),
+                h("span", { style: { flex: 1, minWidth: 0, color: C.ink, ...(on ? { overflowWrap: "anywhere", fontWeight: 600 } : { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }) } }, r.name),
+                h("span", { title: "Matched genes", style: { fontFamily: mono, color: C.ink, flex: "0 0 auto" } }, r.nOverlap)),
+              on && h("div", { style: { padding: "0 6px 8px" } },
+                h("div", { style: { fontSize: 11, color: C.mut, margin: "2px 0 5px" } }, (r.author ? r.author + " · " : "") + genes.length + (genes.length === 1 ? " matching gene" : " matching genes")),
+                h("div", { style: { display: "flex", flexWrap: "wrap", gap: 4 } }, genes.map(g => h("span", { key: g, style: chip }, g))))); })));
+    };
+    // fixed layout: the column widths come from the header, so a long list name or gene row in an open module wraps
+    // or is cut short inside the panel instead of widening the table past it
+    const modulesTable = h("table", { style: { width: "100%", tableLayout: "fixed", borderCollapse: "collapse", fontSize: 12 } },
+      h("thead", null, h("tr", null, th("Module", false, 70), th("Description"), !narrow && th("Lists", true, 50), !narrow && th("Studies", true, 62))),
+      h("tbody", null, modRows.map(m => {
+        const on = selMod === m.id;
+        return [
+          h("tr", { key: m.id, ...this.pressable(() => { setSelGene(null); setSelList(null); setSelMod(on ? null : m.id); }), "aria-expanded": on ? "true" : "false",
+              style: { cursor: "pointer", background: on ? C.panel : "transparent", borderBottom: on ? "none" : "1px solid " + C.line2 } },
+            td(h("span", { style: { display: "inline-flex", alignItems: "center", gap: 7, fontFamily: mono, fontWeight: 600, color: C.ink } }, swatch(m.id), "M" + m.id)),
+            td(descNode(m)),
+            !narrow && td(m.n, true, { fontFamily: mono, color: C.ink }),
+            !narrow && td(m.nStudies, true, { fontFamily: mono, color: C.mut })),
+          on && h("tr", { key: m.id + "-detail", style: { background: C.panel, borderBottom: "1px solid " + C.line2 } }, h("td", { colSpan: narrow ? 2 : 4, style: { padding: "2px 8px 14px" } }, detail(m)))
+        ];
+      })));
+    const genesTable = h("table", { style: { width: "100%", tableLayout: "fixed", borderCollapse: "collapse", fontSize: 12 } },
+      h("thead", null, h("tr", null, th("Gene"), th("Lists", true, 50), th("Main module", false, narrow ? 110 : 130))),
+      h("tbody", null, geneRows.map(g => {
+        const on = selGene === g.gene;
+        return h("tr", { key: g.gene, ...this.pressable(() => { setSelMod(null); setSelList(null); setSelGene(on ? null : g.gene); }),
+            style: { cursor: "pointer", background: on ? C.panel : "transparent", borderBottom: "1px solid " + C.line2 } },
+          td(g.gene, false, { fontFamily: mono, fontWeight: 600, color: C.ink, overflowWrap: "anywhere" }),
+          td(g.n, true, { fontFamily: mono, color: C.ink }),
+          td(g.main ? h("span", { style: { display: "inline-flex", alignItems: "center", gap: 6, fontFamily: mono, color: C.sub } }, swatch(g.main.m), "M" + g.main.m + " · " + Math.round(100 * g.main.share) + "%") : "–"));
+      })));
+    const tabBtn = (k, label, n) => h("button", { type: "button", "aria-pressed": tab === k ? "true" : "false", onClick: () => setTab(k),
+      style: { border: "none", borderBottom: "2px solid " + (tab === k ? C.ff : "transparent"), background: "none", padding: "10px 2px 7px", margin: 0, fontFamily: "inherit", fontSize: 14, fontWeight: tab === k ? 600 : 500, color: tab === k ? C.ffDark : C.sub, cursor: "pointer" } },
+      label, h("span", { style: { marginLeft: 6, fontFamily: mono, fontSize: 12, color: C.mut } }, n));
+    // the panel narrows (down to 260 px) in small windows so the graph keeps room
+    const panel = h("aside", { ref: panelRef, "aria-label": "Modules and genes", style: { width: "clamp(260px, 36%, 400px)", flex: "0 0 auto", borderLeft: "1px solid " + C.line, background: C.bg, display: "flex", flexDirection: "column", minHeight: 0 } },
+      h("div", { style: { flex: "0 0 auto", display: "flex", gap: 22, padding: "0 16px", borderBottom: "1px solid " + C.line } },
+        tabBtn("modules", "Modules", modRows.length), tabBtn("genes", "Genes", geneRows.length)),
+      h("div", { style: { flex: 1, minHeight: 0, overflowY: "auto" } },
+        empty ? h("div", { style: { padding: 16, fontSize: 12, color: C.mut } }, "No modules.") :
+        tab === "modules" ? modulesTable : genesTable,
+        !empty && tab === "modules" && h("p", { style: { margin: 0, padding: "10px 12px 16px", fontSize: 11, color: C.mut, lineHeight: 1.5 } },
+          "Description: the main direction, then the pathology load, functional facet or disease, the main cell types and, when one or two regions dominate, the region, each counted over the module's lists (learn more in Documentation → Network). Click a module to see its lists and its most recurring genes, then click a list to see its matching genes."),
+        !empty && tab === "genes" && h("p", { style: { margin: 0, padding: "10px 12px 16px", fontSize: 11, color: C.mut, lineHeight: 1.5 } },
+          "Lists: network lists that contain the gene. Main module: the module with the gene in the largest share of its lists. Click a gene to pick out its lists.")));
+
+    return h(React.Fragment, null, toolbar, h("div", { style: { flex: 1, minHeight: 0, display: "flex" } }, graphArea, panel));
+  };
+
+  // =====================================================================
   //  WORKBENCH (Search + Fingerprint)
   // =====================================================================
   Workbench = (p) => {
     const h = React.createElement, C = this.C, G = window.Genedex;
         const { useState, useRef, useEffect } = React;
     const [expanded, setExpanded] = useState(null);
-    const [searchView, setSearchView] = useState("table"); // Gene Search results shown: "table" or "tree" (menu of the Gene Search tab)
+    const [searchView, setSearchView] = useState("table"); // Gene Search results shown: "table", "tree" or "network" (menu of the Gene Search tab)
+    // Network view settings; overlap coefficient 0.7 by default (her choice, 2026-12-11; the risk and resilience runs of
+    // genedex_module_network.R), 5 matched genes as in those runs
+    const [netOpts, setNetOpts] = useState({ minGenes: 5, minOverlap: 0.7, minModule: 2, edges: true });
     const [exportOpen, setExportOpen] = useState(false);
     const [fdrDraft, setFdrDraft] = useState(null);
     const [cellDrawer, setCellDrawer] = useState(null);
@@ -1604,26 +2310,60 @@ class Component extends DCLogic {
         filtered.forEach(r => {
           csv += [r.gl, r.name, [...(r.ff || []), ...(r.cf || [])].join("; "), r.nOverlap, (r.overlap || []).join("; "), r.p, r.fdr].map(csvQ).join(",") + "\n";
         });
-        const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a"); a.href = url; a.download = "genedex-search.csv"; document.body.appendChild(a); a.click(); a.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        this.saveFile(new Blob([csv], { type: "text/csv;charset=utf-8" }), "genedex-search.csv");
       };
-      // PNG of a plot (the "tree") as shown, at 600 DPI like the other PNG exports. Browsers refuse canvases
-      // over about 268 million pixels or 32,767 px a side, so a very big tree is saved at the highest resolution
-      // that fits (the file name and a message say which). The SVG is drawn at the output size, so text stays sharp.
-      const exportPng = (kind, dpi) => {
-        dpi = dpi || 600;
+      // the lists of the Network view with their module (same settings as the view)
+      const exportNetworkCsv = () => {
+        const net = this.moduleNetwork(rows0.filter(r => p.searchOpts.fdr >= 1 || r.fdr <= p.searchOpts.fdr), netOpts);
+        const mods = new Map(net.modules.filter(m => m.n >= netOpts.minModule).map(m => [m.id, m]));
+        const header = ["GL_ID", "List_Name", "Module", "Module_description", "Module_lists", "Overlap_Count", "Overlap_Genes", "p_value", "FDR p-value", "Direction", "Tissue", "Cellular facet", "Functional facet"];
+        let csv = header.map(csvQ).join(",") + "\n";
+        net.nodes.filter(nd => mods.has(nd.module)).sort((a, b) => a.module - b.module || a.row.fdr - b.row.fdr || String(a.id).localeCompare(String(b.id))).forEach(nd => {
+          const r = nd.row, m = mods.get(nd.module);
+          csv += [r.gl, r.name, "M" + m.id, m.desc, m.n, r.nOverlap, (r.overlap || []).join("; "), r.p, r.fdr, r.dir || "", r.tissue || "", nd.cfAtoms.join("; "), nd.ffAtoms.join("; ")].map(csvQ).join(",") + "\n";
+        });
+        this.saveFile(new Blob([csv], { type: "text/csv;charset=utf-8" }), "genedex-search-network.csv");
+      };
+      // PNG of a plot (the "tree") as shown, at 600 DPI like every PNG the site saves (a very big plot is drawn
+      // smaller, see pngScale()). The SVG is drawn at the output size, so text stays sharp.
+      const exportPng = (kind) => {
+        const dpi = this.PNG_DPI;
         const svg = document.querySelector('svg[data-gdx-plot="' + kind + '"]');
         if (!svg) return;
         const vb = (svg.getAttribute("viewBox") || "").split(/\s+/).map(Number);
-        const w = vb[2] || svg.clientWidth, hgt = vb[3] || svg.clientHeight;
-        const outDpi = Math.min(dpi, Math.floor(96 * Math.min(32000 / w, 32000 / hgt, Math.sqrt(2.5e8 / (w * hgt))))), scale = outDpi / 96;
+        let w = vb[2] || svg.clientWidth, hgt = vb[3] || svg.clientHeight;
         const clone = svg.cloneNode(true);
+        if (kind === "network") {
+          // a legend of the shown modules on the right: colour, M number and description (wrapped at about 46 characters)
+          const net = this.moduleNetwork(rows0.filter(r => p.searchOpts.fdr >= 1 || r.fdr <= p.searchOpts.fdr), netOpts);
+          const mods = net.modules.filter(m => m.n >= netOpts.minModule);
+          const NS = "http://www.w3.org/2000/svg", lh = 16, legW = 360;
+          const wrapText = (t) => { const out = []; let line = ""; t.split(" ").forEach(x => { if (line && (line + " " + x).length > 46) { out.push(line); line = x; } else line = line ? line + " " + x : x; }); if (line) out.push(line); return out; };
+          const el = (tag, at, txt) => { const e = document.createElementNS(NS, tag); Object.entries(at).forEach(([k, v]) => e.setAttribute(k, v)); if (txt != null) e.textContent = txt; return e; };
+          const leg = el("g", {}); let y = 0;
+          mods.forEach(m => {
+            leg.appendChild(el("rect", { x: 0, y: y + 2, width: 11, height: 11, rx: 2, fill: this.netColour(m.id) }));
+            leg.appendChild(el("text", { x: 18, y: y + 12, "font-size": 12, "font-weight": 700, fill: C.ink }, "M" + m.id));
+            wrapText(m.desc).forEach((t, k) => leg.appendChild(el("text", { x: 52, y: y + 12 + k * lh, "font-size": 12, fill: C.ink }, t)));
+            y += Math.max(1, wrapText(m.desc).length) * lh + 10;
+          });
+          const legH = y, H = Math.max(hgt, legH + 40);
+          leg.setAttribute("transform", "translate(" + (w + 16) + "," + Math.round((H - legH) / 2) + ")");
+          const bg = el("rect", { x: w, y: 0, width: legW + 16, height: H, fill: "#ffffff" });
+          clone.appendChild(bg); clone.appendChild(leg);
+          w += legW + 16; hgt = H;
+          clone.setAttribute("viewBox", "0 0 " + w + " " + hgt);
+          // edges black in the saved figure (faded ones, when a module or gene is picked, stay faded), and lines as
+          // thick as on screen: non-scaling strokes would come out about 6 times thinner at 600 DPI
+          clone.querySelectorAll("[data-gdx-edges]").forEach(e => { e.setAttribute("stroke", "#000000"); e.setAttribute("stroke-opacity", e.getAttribute("data-gdx-edges") === "on" ? "1" : "0.15"); });
+          clone.querySelectorAll("[vector-effect]").forEach(e => e.removeAttribute("vector-effect"));
+        }
+        const { scale, note } = this.pngScale(w, hgt, dpi);
         clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
         if (!clone.getAttribute("viewBox")) clone.setAttribute("viewBox", "0 0 " + w + " " + hgt);
         clone.setAttribute("width", Math.round(w * scale)); clone.setAttribute("height", Math.round(hgt * scale));
         clone.removeAttribute("style");
+        clone.querySelectorAll("[data-gdx-zoom]").forEach(g => g.removeAttribute("transform"));   // Network: the whole graph, not the zoomed view
         clone.setAttribute("font-family", "'IBM Plex Sans', Arial, Helvetica, sans-serif");
         const src = new XMLSerializer().serializeToString(clone);
         const img = new Image();
@@ -1635,11 +2375,7 @@ class Component extends DCLogic {
           ctx.drawImage(img, 0, 0, cv.width, cv.height);
           cv.toBlob(async b => {
             if (!b) return;
-            const url = URL.createObjectURL(await this.pngWithDPI(b, outDpi));
-            const a = document.createElement("a"); a.href = url; a.download = "genedex-facet-" + kind + "-" + outDpi + "dpi.png";
-            document.body.appendChild(a); a.click(); a.remove();
-            setTimeout(() => URL.revokeObjectURL(url), 1000);
-            if (outDpi < dpi) { setToast("Plot too big for " + dpi + " DPI: saved at " + outDpi + " DPI"); setTimeout(() => setToast(""), 4000); }
+            this.saveFile(await this.pngWithDPI(b, dpi), kind === "network" ? "genedex-search-network.png" : "genedex-facet-" + kind + ".png", note);
           }, "image/png");
         };
         img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(src);
@@ -1658,7 +2394,9 @@ class Component extends DCLogic {
           exportOpen && h("div", { role: "menu", onKeyDown: e => { if (e.key === "Escape") setExportOpen(false); },
             style: { position: "absolute", right: 0, top: "calc(100% + 4px)", zIndex: 41, minWidth: 200, background: C.bg, border: "1px solid " + C.line, borderRadius: 8, boxShadow: "0 4px 14px rgba(20,30,50,.14)", padding: 4 } },
             item("CSV", "Results table, all " + filtered.length + " lists", exportSearchCsv, false),
-            item("PNG: Tree", searchView === "tree" ? "Tree plot as shown, 600 DPI" : "Choose Tree under Gene Search first", () => exportPng("tree", 600), searchView !== "tree")));
+            item("PNG: Tree", searchView === "tree" ? "Tree plot as shown, 600 DPI" : "Choose Tree under Gene Search first", () => exportPng("tree"), searchView !== "tree"),
+            item("PNG: Network", searchView === "network" ? "Whole network as drawn, with the module descriptions, 600 DPI" : "Choose Network under Gene Search first", () => exportPng("network"), searchView !== "network"),
+            item("CSV: Network", searchView === "network" ? "Lists in the network with their module and its description" : "Choose Network under Gene Search first", exportNetworkCsv, searchView !== "network")));
       };
 
       // the two result sections (Table, Tree): a heading on each, and the query genes for the Tree
@@ -1713,7 +2451,9 @@ class Component extends DCLogic {
           !res ? h("div", { style: { flex: 1, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 14, color: C.mut, fontSize: 14, padding: 40, textAlign: "center" } },
             h("div", { style: { maxWidth: 420, lineHeight: 1.6 } }, "Paste HGNC symbols in the rail and run the search to test your gene set against every curated list."),
             h("button", { onClick: () => p.loadExample("search"), style: { border: "1px solid " + C.ffLine, background: C.ffBg, color: C.ffDark, borderRadius: 8, padding: "9px 16px", fontSize: 14, fontWeight: 600, cursor: "pointer" } }, "Try an example \u2192")) :
-          // results: the Table or the Tree, as chosen in the menu of the Gene Search tab
+          // results: the Table, the Tree or the Network, as chosen in the menu of the Gene Search tab
+          searchView === "network" ? h("section", { id: "gdx-search-network", "aria-label": "Network", style: { flex: 1, minHeight: 0, display: "flex", flexDirection: "column", background: C.bg } },
+            h(this.SearchNetwork, { res, fdr: p.searchOpts.fdr, opts: netOpts, setOpts: setNetOpts })) :
           h("div", { style: { flex: 1, minHeight: 0, overflow: "auto", background: C.bg, padding: "0 12px" } },
             searchView === "table" ? h("section", { id: "gdx-search-table", "aria-label": "Table" },
             sectionTitle("Table", 8),
@@ -1881,12 +2621,10 @@ class Component extends DCLogic {
                   list: "Counting raw lists. Multiple lists from one paper each count separately." }))),
           h("div", { style: { borderTop: "1px solid " + C.line2, paddingTop: 14, fontSize: 12, color: C.mut, lineHeight: 1.6 } }, "The dot size increases with the number of " + (unit === "list" ? "lists" : "studies") + " that report the genes annotated to the facet."),
           res && h("div", { style: { position: "sticky", bottom: -18, marginTop: "auto", background: C.bg, borderTop: "1px solid " + C.line, padding: "12px 0 18px", display: "flex", flexDirection: "column", gap: 8, zIndex: 3 } },
-            railLabel("Export", null, "Download CSV: the numbers behind the map, one row per gene and one column per facet (every facet, also those hidden with Facet class or Select facets), counted with the current filters.\nPNG: the map as an image with its colour and size keys, at 150, 300 or 600 DPI (PNG on its own gives 600).\nRefs CSV: the source gene lists behind each dot, for the rows shown. Grid keeps the map's shape, with the references of each gene and facet in one cell; Long gives one row per gene, facet and reference, which is easier to filter into a citation list."),
+            railLabel("Export", null, "Download CSV: the numbers behind the map, one row per gene and one column per facet (every facet, also those hidden with Facet class or Select facets), counted with the current filters.\nPNG: the map as an image with its colour and size keys, at 600 DPI.\nRefs CSV: the source gene lists behind each dot, for the rows shown. Grid keeps the map's shape, with the references of each gene and facet in one cell; Long gives one row per gene, facet and reference, which is easier to filter into a citation list."),
           h("div", { style: { display: "flex", gap: 8, alignItems: "stretch" } },
-            h("button", { onClick: () => { const q = v => { v = String(v == null ? "" : v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }; let csv = ["gene", ...res.ffCols, ...res.cfCols, ...(res.tfCols || [])].map(q).join(",") + "\n"; res.rows.forEach(r => { csv += [r.gene, ...r.ff, ...r.cf, ...(r.tf || [])].map(q).join(",") + "\n"; }); const blob = new Blob([csv], { type: "text/csv;charset=utf-8" }); const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = url; a.download = "genedex-fingerprint.csv"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000); }, style: { flex: 1, border: "1px solid " + C.line, background: C.bg, color: C.sub, borderRadius: 8, padding: "8px", fontSize: 12, cursor: "pointer" } }, "Download CSV"),
-            h("div", { style: { flex: 1, display: "flex", border: "1px solid " + C.line, borderRadius: 8, overflow: "hidden", background: C.bg } },
-              h("button", { onClick: () => this.exportFingerprintPNG(viewRes, p.fpOpts.mode, 600, p.fpOpts), title: "Download PNG at 600 DPI", style: { display: "flex", alignItems: "center", padding: "0 9px", fontSize: 12, fontWeight: 600, color: C.ink, border: "none", borderRight: "1px solid " + C.line2, background: C.panel, cursor: "pointer", whiteSpace: "nowrap" } }, "PNG"),
-              [["150", 150], ["300", 300], ["600", 600]].map(([lbl, d], i) => h("button", { key: lbl, onClick: () => this.exportFingerprintPNG(viewRes, p.fpOpts.mode, d, p.fpOpts), title: "Download at " + d + " DPI", style: { flex: 1, border: "none", borderLeft: i ? "1px solid " + C.line2 : "none", background: "transparent", color: d === 600 ? C.ffDark : C.sub, fontWeight: d === 600 ? 600 : 400, padding: "8px 0", fontSize: 12, cursor: "pointer" } }, lbl)))),
+            h("button", { onClick: () => { const q = v => { v = String(v == null ? "" : v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }; let csv = ["gene", ...res.ffCols, ...res.cfCols, ...(res.tfCols || [])].map(q).join(",") + "\n"; res.rows.forEach(r => { csv += [r.gene, ...r.ff, ...r.cf, ...(r.tf || [])].map(q).join(",") + "\n"; }); this.saveFile(new Blob([csv], { type: "text/csv;charset=utf-8" }), "genedex-fingerprint.csv"); }, style: { flex: 1, border: "1px solid " + C.line, background: C.bg, color: C.sub, borderRadius: 8, padding: "8px", fontSize: 12, cursor: "pointer" } }, "Download CSV"),
+            h("button", { onClick: () => this.exportFingerprintPNG(viewRes, p.fpOpts.mode, this.PNG_DPI, p.fpOpts), title: "Download the map as a PNG at 600 DPI", style: { flex: 1, border: "1px solid " + C.line, background: C.bg, color: C.sub, borderRadius: 8, padding: "8px", fontSize: 12, cursor: "pointer" } }, "Download PNG")),
           h("div", { style: { display: "flex", border: "1px solid " + C.line, borderRadius: 8, overflow: "hidden", background: C.bg } },
             h("span", { style: { display: "flex", alignItems: "center", padding: "0 9px", fontSize: 12, color: C.sub, borderRight: "1px solid " + C.line2, whiteSpace: "nowrap" } }, "Refs CSV"),
             [["Grid", "grid", "Genes \u00d7 facets, each cell listing the source references behind the hit"], ["Long", "long", "One row per gene \u00d7 facet \u00d7 source list"]].map(([lbl, lay, tip], i) => h("button", { key: lay, onClick: () => this.exportFingerprintRefs(viewRes, p.fpInput, p.fpOpts, lay), title: tip, style: { flex: 1, border: "none", borderLeft: i ? "1px solid " + C.line2 : "none", background: "none", color: C.sub, padding: "8px 0", fontSize: 12, cursor: "pointer" } }, lbl))),
@@ -2082,7 +2820,7 @@ class Component extends DCLogic {
             style: { width: 74, padding: "5px 7px", border: "1px solid " + C.line, borderRadius: 7, fontSize: 12, color: C.ink, background: C.bg, fontFamily: "'IBM Plex Mono',monospace" } })),
         hint && h("div", { style: { fontSize: 12, color: C.mut, lineHeight: 1.45 } }, hint));
 
-      const exportCsv = () => {
+      const exportCsv = async () => {
         if (!res) return;
         const esc = v => { const s = v == null ? "" : String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
         const lines = [["Module", "Module size", "Cohesion", "Mean Jaccard", "Null mean", "Null SD", "z", "p (permutation)", "q (BH)", "Gene", "Is seed", "Lists with gene", "Lists shared with seed", "Graph degree", "Module facets", "Module backing lists"].join(",")];
@@ -2091,9 +2829,7 @@ class Component extends DCLogic {
           const facets = m.ff.concat(m.cf).map(f => f.facet + " (" + f.nLists + ")").join("; ");
           m.members.forEach(x => lines.push([m.id, m.size, m.cohesion.toFixed(4), nn(m.jaccardMean, 4), nn(m.nullMean, 4), nn(m.nullSd, 4), nn(m.z, 3), nn(m.p, 5), nn(m.q, 5), x.gene, x.isQuery ? "yes" : "no", x.nLists, x.withQuery, x.degree, facets, m.nBackingLists].map(esc).join(",")));
         });
-        const blob = new Blob([lines.join("\n")], { type: "text/csv" });
-        const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
-        a.download = "genedex_modules_" + (res.genes.join("-") || "query") + ".csv"; a.click();
+        if (!await this.saveFile(new Blob([lines.join("\n")], { type: "text/csv" }), "genedex_modules_" + (res.genes.join("-") || "query") + ".csv")) return;
         setToast("Exported " + res.modules.length + " modules");
         setTimeout(() => setToast(""), 1400);
       };
@@ -2302,9 +3038,7 @@ class Component extends DCLogic {
       const q = (v) => { v = String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
       let csv = ["Set", ...ord.map(i => items[i].label)].map(q).join(",") + "\n";
       ord.forEach(i => { csv += [items[i].label, ...ord.map(j => mat.val(i, j).toFixed(4))].map(q).join(",") + "\n"; });
-      const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-      const a = document.createElement("a"); a.href = url; a.download = "genedex-" + metric + "-" + mode + ".csv"; document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      this.saveFile(new Blob([csv], { type: "text/csv;charset=utf-8" }), "genedex-" + metric + "-" + mode + ".csv");
     };
 
     const label = (t, hint, help) => h("div", { style: { fontSize: 12, fontWeight: 600, color: C.sub, letterSpacing: ".03em", textTransform: "uppercase", marginBottom: 7, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 } },
@@ -2450,7 +3184,8 @@ class Component extends DCLogic {
     const legend = h("div", { style: { display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: C.sub, fontFamily: mono } }, "0",
       h("div", { style: { width: 140, height: 10, borderRadius: 3, background: "linear-gradient(90deg," + [0, .25, .5, .75, 1].map(ramp).join(",") + ")" } }), "1");
 
-    const exportPng = (dpi) => {
+    const exportPng = () => {
+      const dpi = this.PNG_DPI;
       // lower triangle with the diagonal, as on screen: every set is a row and a column, column labels underneath
       const k = n, rowSets = ord, colSets = ord;
       // cells at least 30 px, as on screen, so every cell carries its value
@@ -2462,9 +3197,8 @@ class Component extends DCLogic {
       // column labels drop 0.82 w and lean 0.57 w to the left; widen the left margin if the first one needs it
       const pad = 24, botH = Math.round(colW * 0.82) + 16, legH = 40, extraL = Math.max(0, Math.ceil(colW * 0.574 - cell / 2 - lw));
       const W = pad * 2 + extraL + lw + Math.max(cell * k, legW), H = pad * 2 + 28 + cell * k + botH + legH;
-      // browsers refuse canvases over about 268 million pixels or 32,767 px a side, so a very big matrix
-      // is saved at the highest resolution that fits (the file name and a message say which)
-      const outDpi = Math.min(dpi, Math.floor(96 * Math.min(32000 / W, 32000 / H, Math.sqrt(2.5e8 / (W * H))))), sc = outDpi / 96;
+      // 600 DPI, like every PNG the site saves (a very big matrix is drawn smaller, see pngScale())
+      const { scale: sc, note } = this.pngScale(W, H, dpi);
       const cv = document.createElement("canvas"); cv.width = Math.round(W * sc); cv.height = Math.round(H * sc);
       const x = cv.getContext("2d"); x.scale(sc, sc); x.fillStyle = "#fff"; x.fillRect(0, 0, W, H);
       x.fillStyle = C.ink; x.font = "600 15px " + font; x.textBaseline = "top";
@@ -2488,12 +3222,9 @@ class Component extends DCLogic {
       [0, .25, .5, .75, 1].forEach(s => g.addColorStop(s, ramp(s)));
       x.fillStyle = g; x.fillRect(ox + 16, ly, gw, 10);
       x.font = "12px 'IBM Plex Mono', monospace"; x.fillStyle = C.sub; x.textAlign = "left"; x.fillText("0", ox, ly + 5); x.fillText(legText, ox + gw + 24, ly + 5);
-      cv.toBlob(async b => { if (!b) return; const url = URL.createObjectURL(await this.pngWithDPI(b, outDpi)); const a = document.createElement("a"); a.href = url; a.download = "genedex-similarity-" + metric + "-" + mode + "-" + outDpi + "dpi.png"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
-        if (outDpi < dpi) { setToast("Matrix too big for " + dpi + " DPI: saved at " + outDpi + " DPI"); setTimeout(() => setToast(""), 4000); } }, "image/png");
+      cv.toBlob(async b => { if (!b) return; this.saveFile(await this.pngWithDPI(b, dpi), "genedex-similarity-" + metric + "-" + mode + ".png", note); }, "image/png");
     };
-    const pngGroup = h("div", { style: { display: "flex", border: "1px solid " + C.line, borderRadius: 7, overflow: "hidden", background: C.bg } },
-      h("button", { onClick: () => exportPng(600), title: "Download PNG at 600 DPI", style: { display: "flex", alignItems: "center", padding: "0 9px", fontSize: 12, fontWeight: 600, color: C.ink, border: "none", borderRight: "1px solid " + C.line2, background: C.panel, cursor: "pointer" } }, "PNG"),
-      [150, 300, 600].map((d, k) => h("button", { key: d, onClick: () => exportPng(d), title: "Download at " + d + " DPI", style: { border: "none", borderLeft: k ? "1px solid " + C.line2 : "none", background: "transparent", color: d === 600 ? C.ffDark : C.sub, fontWeight: d === 600 ? 600 : 400, padding: "6px 10px", fontSize: 12, cursor: "pointer" } }, d)));
+    const pngGroup = smallBtn("Download PNG", exportPng);
 
     const head = h("div", { style: { display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap", padding: "14px 22px", borderBottom: "1px solid " + C.line, background: C.bg } },
       h("div", { style: { fontSize: 16, fontWeight: 600, color: C.ink } }, (mode === "lists" ? "Gene list" : "AD facet") + " similarity", h("span", { style: { fontWeight: 400, color: C.mut, marginLeft: 8, fontSize: 14 } }, n + " sets \u00b7 " + metricName)),
@@ -2659,6 +3390,84 @@ class Component extends DCLogic {
   // =====================================================================
   //  HEATMAP (canvas) \u2014 priority viz
   // =====================================================================
+  // Every download goes through saveFile(blob, suggested name): a dialog asks for the file name first (filled in with
+  // the suggested name; Enter or Save saves, Esc, Cancel or a click outside stops), then the browser saves the file.
+  // The suggested name's extension is added when the name typed does not end with it, and characters Windows does not
+  // allow in file names are dropped. `message` (optional) is shown in the dialog, for example that a big plot was drawn
+  // smaller. askFileName() resolves to the name, or null when cancelled.
+  askFileName = (suggested, message) => new Promise(resolve => {
+    const C = this.C, ext = (suggested.match(/\.[A-Za-z0-9]+$/) || [""])[0], before = document.activeElement;
+    const mk = (tag, style, attrs, text) => {
+      const e = document.createElement(tag); Object.assign(e.style, style || {});
+      Object.entries(attrs || {}).forEach(([k, v]) => e.setAttribute(k, v)); if (text != null) e.textContent = text; return e;
+    };
+    const overlay = mk("div", { position: "fixed", inset: "0", background: "rgba(15,23,42,.35)", zIndex: "20000", display: "flex", alignItems: "center", justifyContent: "center", fontFamily: "'IBM Plex Sans', Arial, sans-serif" });
+    const box = mk("div", { background: "#ffffff", borderRadius: "10px", padding: "20px 22px", width: "min(440px, calc(100vw - 40px))", boxSizing: "border-box", boxShadow: "0 12px 40px rgba(15,23,42,.25)" },
+      { role: "dialog", "aria-modal": "true", "aria-labelledby": "gdx-save-title", "data-gdx-save-dialog": "" });
+    const title = mk("div", { fontSize: "16px", fontWeight: "600", color: C.ink, marginBottom: "12px" }, { id: "gdx-save-title" }, "Save file");
+    const label = mk("label", { display: "block", fontSize: "12px", color: C.sub, marginBottom: "6px" }, { for: "gdx-save-name" }, "File name");
+    const input = mk("input", { width: "100%", boxSizing: "border-box", border: "1px solid " + C.line, borderRadius: "7px", padding: "8px 10px", fontSize: "14px", color: C.ink, fontFamily: "'IBM Plex Mono', monospace" },
+      { id: "gdx-save-name", type: "text", spellcheck: "false", autocomplete: "off" });
+    input.value = suggested;
+    const hint = ext ? "A " + ext.slice(1).toUpperCase() + " file, saved where your browser saves downloads." : "Saved where your browser saves downloads.";
+    const note = mk("div", { fontSize: "12px", color: C.mut, marginTop: "6px", lineHeight: "1.5" }, {}, hint);
+    const extra = mk("div", { fontSize: "12px", color: C.ink, marginTop: "8px", lineHeight: "1.5", display: message ? "block" : "none" }, {}, message || "");
+    const btn = (text, main) => mk("button", { border: "1px solid " + (main ? C.act : C.line), background: main ? C.act : "#ffffff", color: main ? "#ffffff" : C.sub,
+      borderRadius: "7px", padding: "7px 16px", fontSize: "13px", fontWeight: main ? "600" : "400", cursor: "pointer", fontFamily: "inherit" }, { type: "button" }, text);
+    const cancel = btn("Cancel", false), save = btn("Save", true);
+    const row = mk("div", { display: "flex", justifyContent: "flex-end", gap: "8px", marginTop: "16px" });
+    const finish = (name) => {
+      document.removeEventListener("keydown", onKey, true); overlay.remove();
+      if (before && before.focus) before.focus();
+      resolve(name);
+    };
+    const submit = () => {
+      let name = input.value.replace(/[\\/:*?"<>|\u0000-\u001f]/g, "").trim().replace(/[. ]+$/, "");
+      if (!name) { note.textContent = "Type a file name."; note.style.color = C.cfDark; input.focus(); return; }
+      if (ext && !name.toLowerCase().endsWith(ext.toLowerCase())) name += ext;
+      finish(name);
+    };
+    const onKey = (e) => {
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(null); }
+      else if (e.key === "Enter" && document.activeElement !== cancel) { e.preventDefault(); submit(); }
+      else if (e.key === "Tab") {   // keep the focus inside the dialog
+        const order = [input, cancel, save], i = order.indexOf(document.activeElement);
+        if (e.shiftKey && i <= 0) { e.preventDefault(); save.focus(); }
+        else if (!e.shiftKey && i === order.length - 1) { e.preventDefault(); input.focus(); }
+      }
+    };
+    cancel.onclick = () => finish(null);
+    save.onclick = submit;
+    overlay.addEventListener("mousedown", e => { if (e.target === overlay) finish(null); });
+    row.append(cancel, save); box.append(title, label, input, note, extra, row); overlay.append(box); document.body.append(overlay);
+    document.addEventListener("keydown", onKey, true);
+    input.focus();
+    input.setSelectionRange(0, ext && suggested.endsWith(ext) ? suggested.length - ext.length : suggested.length);
+  });
+  // save a Blob (or a same-site URL) under a name already chosen
+  downloadAs = (blobOrUrl, name) => {
+    const url = typeof blobOrUrl === "string" ? blobOrUrl : URL.createObjectURL(blobOrUrl);
+    const a = document.createElement("a"); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    if (url !== blobOrUrl) setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  // ask for the name, then save; resolves to true when saved, false when cancelled
+  saveFile = async (blobOrUrl, suggested, message) => {
+    const name = await this.askFileName(suggested, message);
+    if (!name) return false;
+    this.downloadAs(blobOrUrl, name);
+    return true;
+  };
+  // the DPI of every PNG the site saves
+  PNG_DPI = 600;
+  // The scale (pixels per CSS pixel) of a w x h CSS-pixel figure at `dpi`: browsers refuse canvases over about 268
+  // million pixels or 32,767 px a side, so a very big figure is drawn smaller (the file still says 600 DPI).
+  // pngScale().note = the sentence for the Save dialog when it was drawn smaller, else null.
+  pngScale = (w, h, dpi) => {
+    const scale = Math.min(dpi / 96, 32000 / w, 32000 / h, Math.sqrt(2.5e8 / (w * h)));
+    const note = scale < dpi / 96 - 1e-9 ? "Too big to save at full size: drawn at " + Math.round(100 * scale * 96 / dpi) + "% of its size on screen, still at " + dpi + " DPI." : null;
+    return { scale, note };
+  };
+
   // CRC32 (for PNG chunk) + inject a pHYs chunk so the file reports its DPI.
   _crc32 = (() => {
     let t = null;
@@ -2714,30 +3523,30 @@ class Component extends DCLogic {
         }).join(",") + "\n";
       });
     }
-    const url = URL.createObjectURL(new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" }));
-    const a = document.createElement("a");
-    a.download = "gene-fingerprint-references-" + (layout === "long" ? "long" : "grid") + ".csv";
-    a.href = url; a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    this.saveFile(new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" }), "gene-fingerprint-references-" + (layout === "long" ? "long" : "grid") + ".csv");
   };
 
   // Composite the live heatmap canvas with a title + colour legend, then download at `dpi`.
   exportFingerprintPNG = (res, mode, dpi, opts) => {
-    dpi = dpi || 600;
+    dpi = dpi || this.PNG_DPI;
     opts = opts || {};
-    const scale = dpi / 96; // 96 CSS px per inch is the layout reference
-    const hi = this._fpRenderHeatmap ? this._fpRenderHeatmap(scale) : null;
+    const PAD = 26, titleH = 50;
+    // The heatmap image carries its own key (direction colour bar and dot sizes),
+    // so no separate legend is drawn here.
+    const titleHAdj = titleH + (((opts.restrictCf || []).length || (opts.restrictFf || []).length) ? 18 : 0);
+    const sizeOf = (hw, hh) => [Math.ceil(Math.max(hw + PAD * 2, 560)), Math.ceil(PAD + titleHAdj + hh + PAD)];
+    // 96 CSS px per inch is the layout reference; a very big map is drawn smaller (pngScale())
+    let fit = null;
+    const scaleFor = (hw, hh) => { fit = this.pngScale(...sizeOf(hw, hh), dpi); return fit.scale; };
+    const hi = this._fpRenderHeatmap ? this._fpRenderHeatmap(scaleFor) : null;
     const cv = document.getElementById("gdx-heatmap");
     if (!hi && !cv) return;
     const C = this.C;
     const hmW = hi ? hi.cssW : cv.width / (window.devicePixelRatio || 1);
     const hmH = hi ? hi.cssH : cv.height / (window.devicePixelRatio || 1);
-    const PAD = 26, titleH = 50;
-    // The heatmap image carries its own key (direction colour bar and dot sizes),
-    // so no separate legend is drawn here.
-    const titleHAdj = titleH + (((opts.restrictCf || []).length || (opts.restrictFf || []).length) ? 18 : 0);
-    const W = Math.ceil(Math.max(hmW + PAD * 2, 560));
-    const Ht = Math.ceil(PAD + titleHAdj + hmH + PAD);
+    const [W, Ht] = sizeOf(hmW, hmH);
+    if (!fit) scaleFor(hmW, hmH);
+    const scale = fit.scale;
     const comp = document.createElement("canvas");
     comp.width = Math.round(W * scale); comp.height = Math.round(Ht * scale);
     const ctx = comp.getContext("2d"); ctx.setTransform(scale, 0, 0, scale, 0, 0);
@@ -2756,10 +3565,8 @@ class Component extends DCLogic {
     // heatmap (high-res bitmap drawn at CSS size; comp transform scales it up crisply)
     ctx.drawImage(hi ? hi.canvas : cv, PAD, PAD + titleHAdj, hmW, hmH);
     comp.toBlob(async (blob) => {
-      const tagged = await this.pngWithDPI(blob, dpi);
-      const url = URL.createObjectURL(tagged);
-      const a = document.createElement("a"); a.download = "gene-fingerprint-" + dpi + "dpi.png"; a.href = url; a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      if (!blob) return;
+      this.saveFile(await this.pngWithDPI(blob, dpi), "gene-fingerprint.png", fit.note);
     }, "image/png");
   };
 
@@ -2917,7 +3724,8 @@ class Component extends DCLogic {
     const draw = () => renderTo(canvasRef.current, window.devicePixelRatio || 1, hover, false);
     useEffect(draw);
     useEffect(() => {
-      this._fpRenderHeatmap = (scale) => { const off = document.createElement("canvas"); renderTo(off, scale, null, true); return { canvas: off, cssW: W, cssH: H }; };
+      // scale: a number, or a function of the heatmap's CSS size that returns one
+      this._fpRenderHeatmap = (scale) => { const sc = typeof scale === "function" ? scale(W, H) : scale; const off = document.createElement("canvas"); renderTo(off, sc, null, true); return { canvas: off, cssW: W, cssH: H }; };
       return () => { this._fpRenderHeatmap = null; };
     });
     const hit = (e) => {
